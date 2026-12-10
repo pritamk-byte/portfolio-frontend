@@ -1,33 +1,54 @@
 'use client';
-import { useState } from 'react';
-import { Folder, FileText, Terminal, Globe, Users, HardDrive, Monitor, ChevronLeft, ChevronRight, LayoutGrid, List, Search, Airplay, Clock, Cloud } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import {
+  Folder, FileText, Terminal, Globe, Users, HardDrive, ChevronLeft, ChevronRight,
+  LayoutGrid, List, Search, Airplay, Cloud, UserCircle, Mail, Code2, Calculator,
+  SquarePen, Activity, Settings, Compass, Palette, Music, Camera, CloudSun,
+  Gamepad2, Crosshair, Rocket
+} from 'lucide-react';
+import { notifyOS } from '@/lib/portfolioData';
 
-// --- THE VIRTUAL FILE SYSTEM ---
 const fileSystem: Record<string, any[]> = {
-  'Desktop': [
+  Desktop: [
     { id: 'resume', name: 'Resume.pdf', type: 'file', icon: FileText, color: 'text-yellow-400' },
     { id: 'terminal', name: 'Terminal.app', type: 'file', icon: Terminal, color: 'text-emerald-400' },
+    { id: 'vscode', name: 'VS_Code.app', type: 'file', icon: Code2, color: 'text-blue-500' },
+    { id: 'notes', name: 'Notes.app', type: 'file', icon: SquarePen, color: 'text-amber-400' },
     { id: 'projects', name: 'Projects', type: 'folder', icon: Folder, color: 'text-blue-400' },
   ],
-  'Projects': [
+  Applications: [
+    { id: 'vscode', name: 'VS Code', type: 'file', icon: Code2, color: 'text-blue-500' },
+    { id: 'terminal', name: 'Terminal', type: 'file', icon: Terminal, color: 'text-emerald-400' },
+    { id: 'notes', name: 'Notes', type: 'file', icon: SquarePen, color: 'text-amber-400' },
+    { id: 'calc', name: 'Calculator', type: 'file', icon: Calculator, color: 'text-orange-400' },
+    { id: 'activity', name: 'Activity Monitor', type: 'file', icon: Activity, color: 'text-emerald-400' },
+    { id: 'settings', name: 'System Settings', type: 'file', icon: Settings, color: 'text-zinc-300' },
+    { id: 'browser', name: 'WebSphere', type: 'file', icon: Compass, color: 'text-blue-400' },
+    { id: 'paint', name: 'Studio', type: 'file', icon: Palette, color: 'text-pink-400' },
+    { id: 'player', name: 'VibeTunes', type: 'file', icon: Music, color: 'text-rose-500' },
+    { id: 'lens', name: 'Lens', type: 'file', icon: Camera, color: 'text-zinc-200' },
+    { id: 'weather', name: 'Forecast', type: 'file', icon: CloudSun, color: 'text-blue-400' },
+    { id: 'snake', name: 'Data Worm', type: 'file', icon: Gamepad2, color: 'text-emerald-400' },
+    { id: 'minesweeper', name: 'Cyber Sweeper', type: 'file', icon: Crosshair, color: 'text-red-400' },
+  ],
+  Projects: [
     { id: 'alumni', name: 'ConnectAlumni.app', type: 'file', icon: Users, color: 'text-orange-400' },
     { id: 'esp', name: 'ESP_Core.app', type: 'file', icon: Globe, color: 'text-blue-400' },
-    { id: 'source_code', name: 'Source Code', type: 'folder', icon: Folder, color: 'text-blue-400' },
+    { id: 'Source Code', name: 'Source Code', type: 'folder', icon: Folder, color: 'text-blue-400' },
   ],
   'Source Code': [
-    { id: 'github', name: 'GitHub_Repo.link', type: 'file', icon: FileText, color: 'text-white' }
+    { id: 'vscode', name: 'Open in VS Code', type: 'file', icon: Code2, color: 'text-blue-400' },
+    { id: 'github', name: 'GitHub_Repo.link', type: 'file', icon: FileText, color: 'text-zinc-200' },
   ],
-  'Documents': [
-    { id: 'profile', name: 'System_Profile.app', type: 'file', icon: UserCircle, color: 'text-os-text' },
+  Documents: [
+    { id: 'profile', name: 'System_Profile.app', type: 'file', icon: UserCircle, color: 'text-blue-400' },
     { id: 'contact', name: 'Secure_Mail.app', type: 'file', icon: Mail, color: 'text-purple-400' },
+    { id: 'guide', name: 'commands.txt', type: 'file', icon: FileText, color: 'text-emerald-400' },
   ],
-  'Downloads': [
+  Downloads: [
     { id: 'installer', name: 'PritamOS_v2.dmg', type: 'file', icon: HardDrive, color: 'text-zinc-400' }
   ]
 };
-
-// Quick helper icons for the sidebar
-import { UserCircle, Mail } from 'lucide-react';
 
 export default function Finder() {
   const [currentFolder, setCurrentFolder] = useState('Desktop');
@@ -35,16 +56,31 @@ export default function Finder() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const currentFiles = fileSystem[currentFolder] || [];
+  useEffect(() => {
+    const handleNav = (e: Event) => {
+      const target = (e as CustomEvent<string>).detail;
+      if (target && fileSystem[target]) {
+        setCurrentFolder(target);
+        setHistory((prev) => [...prev.slice(0, historyIndex + 1), target]);
+        setHistoryIndex((idx) => idx + 1);
+        setSearchQuery('');
+      }
+    };
+    window.addEventListener('finder-navigate', handleNav);
+    return () => window.removeEventListener('finder-navigate', handleNav);
+  }, [historyIndex]);
 
   const navigateTo = (folder: string) => {
+    if (!fileSystem[folder]) return;
     const newHistory = history.slice(0, historyIndex + 1);
     newHistory.push(folder);
     setHistory(newHistory);
     setHistoryIndex(newHistory.length - 1);
     setCurrentFolder(folder);
     setSelectedFile(null);
+    setSearchQuery('');
   };
 
   const goBack = () => {
@@ -66,91 +102,104 @@ export default function Finder() {
   const handleFileAction = (item: any) => {
     if (item.type === 'folder') {
       navigateTo(item.name);
+      return;
+    }
+    if (item.id === 'github') {
+      window.open('https://github.com/pritamk-byte', '_blank');
+    } else if (item.id === 'installer') {
+      notifyOS('Pritam_OS Disk Image', 'PritamOS v2.5 is already mounted and running!', 'success');
+      window.dispatchEvent(new CustomEvent('launch-app', { detail: 'settings' }));
     } else {
-      // Launch App!
-      if (item.id === 'github') {
-        window.open('https://github.com/pritamk-byte', '_blank');
-      } else {
-        window.dispatchEvent(new CustomEvent('launch-app', { detail: item.id }));
-      }
+      window.dispatchEvent(new CustomEvent('launch-app', { detail: item.id }));
     }
   };
 
-  // Mobile Single-Tap VS PC Double-Click logic
   const handleInteraction = (e: React.MouseEvent, item: any, isDoubleClick: boolean = false) => {
     e.stopPropagation();
     const isMobile = window.innerWidth < 768;
-    
     if (isMobile || isDoubleClick) {
       handleFileAction(item);
     } else {
-      setSelectedFile(item.id);
+      setSelectedFile(item.name);
     }
   };
 
+  const allSearchableFiles = Object.values(fileSystem).flat();
+  const currentFiles = searchQuery.trim()
+    ? allSearchableFiles.filter((f, idx, arr) =>
+        f.name.toLowerCase().includes(searchQuery.toLowerCase()) &&
+        arr.findIndex((x) => x.name === f.name) === idx
+      )
+    : fileSystem[currentFolder] || [];
+
   return (
     <div className="flex w-full h-full bg-os-window text-os-text select-none font-sans" onClick={() => setSelectedFile(null)}>
-      
       {/* SIDEBAR */}
-      <div className="w-48 bg-[#2a2a2b]/90 backdrop-blur-xl border-r border-black/50 flex flex-col shrink-0 hidden sm:flex">
-        <div className="px-4 py-2 mt-2 text-[10px] font-bold text-zinc-500 tracking-wider">Favorites</div>
+      <div className="w-48 bg-os-panel backdrop-blur-xl border-r border-os-border flex-col shrink-0 hidden sm:flex">
+        <div className="px-4 py-2 mt-2 text-[10px] font-bold opacity-50 tracking-wider uppercase">Favorites</div>
         <div className="flex flex-col px-2 gap-0.5 text-xs font-medium">
-          <SidebarItem icon={Airplay} label="Desktop" active={currentFolder === 'Desktop'} onClick={() => navigateTo('Desktop')} />
-          <SidebarItem icon={FileText} label="Documents" active={currentFolder === 'Documents'} onClick={() => navigateTo('Documents')} />
-          <SidebarItem icon={Cloud} label="Downloads" active={currentFolder === 'Downloads'} onClick={() => navigateTo('Downloads')} />
+          <SidebarItem icon={Airplay} label="Desktop" active={currentFolder === 'Desktop' && !searchQuery} onClick={() => navigateTo('Desktop')} />
+          <SidebarItem icon={Rocket} label="Applications" active={currentFolder === 'Applications' && !searchQuery} onClick={() => navigateTo('Applications')} />
+          <SidebarItem icon={FileText} label="Documents" active={currentFolder === 'Documents' && !searchQuery} onClick={() => navigateTo('Documents')} />
+          <SidebarItem icon={Cloud} label="Downloads" active={currentFolder === 'Downloads' && !searchQuery} onClick={() => navigateTo('Downloads')} />
         </div>
 
-        <div className="px-4 py-2 mt-4 text-[10px] font-bold text-zinc-500 tracking-wider">iCloud</div>
+        <div className="px-4 py-2 mt-4 text-[10px] font-bold opacity-50 tracking-wider uppercase">iCloud</div>
         <div className="flex flex-col px-2 gap-0.5 text-xs font-medium">
-          <SidebarItem icon={Folder} label="Projects" active={currentFolder === 'Projects'} onClick={() => navigateTo('Projects')} />
+          <SidebarItem icon={Folder} label="Projects" active={currentFolder === 'Projects' && !searchQuery} onClick={() => navigateTo('Projects')} />
         </div>
       </div>
 
-      {/* MAIN CONTENT AREA */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#1c1c1e]">
-        
-        {/* Toolbar */}
-        <div className="h-14 border-b border-black/50 flex items-center justify-between px-4 bg-[#2d2d2d] shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="flex gap-1">
-              <button onClick={goBack} disabled={historyIndex === 0} className={`p-1 rounded ${historyIndex === 0 ? 'text-zinc-600' : 'text-os-text hover:bg-white/10'}`}>
+      {/* MAIN CONTENT */}
+      <div className="flex-1 flex flex-col min-w-0 bg-os-window">
+        <div className="h-14 border-b border-os-border flex items-center justify-between px-4 bg-os-panel shrink-0 gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex gap-1 shrink-0">
+              <button onClick={goBack} disabled={historyIndex === 0} className={`p-1 rounded ${historyIndex === 0 ? 'opacity-30' : 'hover:bg-white/10'}`}>
                 <ChevronLeft size={18} />
               </button>
-              <button onClick={goForward} disabled={historyIndex === history.length - 1} className={`p-1 rounded ${historyIndex === history.length - 1 ? 'text-zinc-600' : 'text-os-text hover:bg-white/10'}`}>
+              <button onClick={goForward} disabled={historyIndex === history.length - 1} className={`p-1 rounded ${historyIndex === history.length - 1 ? 'opacity-30' : 'hover:bg-white/10'}`}>
                 <ChevronRight size={18} />
               </button>
             </div>
-            <div className="font-semibold text-sm tracking-wide hidden md:block">{currentFolder}</div>
+            <div className="font-semibold text-sm tracking-wide truncate">
+              {searchQuery ? `Search: "${searchQuery}"` : currentFolder}
+            </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex bg-zinc-800 rounded-md border border-zinc-700 overflow-hidden">
-              <button onClick={() => setViewMode('grid')} className={`p-1.5 ${viewMode === 'grid' ? 'bg-zinc-600 text-white' : 'text-zinc-400 hover:text-white'}`}><LayoutGrid size={14} /></button>
-              <button onClick={() => setViewMode('list')} className={`p-1.5 ${viewMode === 'list' ? 'bg-zinc-600 text-white' : 'text-zinc-400 hover:text-white'}`}><List size={14} /></button>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex bg-os-surface rounded-md border border-os-border overflow-hidden">
+              <button onClick={() => setViewMode('grid')} className={`p-1.5 ${viewMode === 'grid' ? 'bg-[#0058d0] text-white' : 'opacity-60 hover:opacity-100'}`}><LayoutGrid size={14} /></button>
+              <button onClick={() => setViewMode('list')} className={`p-1.5 ${viewMode === 'list' ? 'bg-[#0058d0] text-white' : 'opacity-60 hover:opacity-100'}`}><List size={14} /></button>
             </div>
-            <div className="relative hidden md:block">
-              <Search size={14} className="absolute left-2.5 top-1.5 text-zinc-400" />
-              <input type="text" placeholder="Search" className="bg-zinc-800 border border-zinc-700 rounded-md h-7 pl-8 pr-3 text-xs outline-none focus:border-blue-500 w-40 placeholder:text-zinc-500" />
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-2 opacity-50" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search"
+                className="bg-os-surface border border-os-border rounded-md h-7 pl-7 pr-3 text-xs outline-none focus:border-blue-500 w-28 sm:w-44"
+              />
             </div>
           </div>
         </div>
 
-        {/* File View */}
         <div className="flex-1 overflow-y-auto p-4 mac-scrollbar">
           {viewMode === 'grid' ? (
-            <div className="flex flex-wrap gap-4 items-start">
+            <div className="flex flex-wrap gap-3 items-start">
               {currentFiles.map((item) => {
                 const Icon = item.icon;
-                const isSelected = selectedFile === item.id;
+                const isSelected = selectedFile === item.name;
                 return (
-                  <div 
+                  <div
                     key={item.name}
                     onClick={(e) => handleInteraction(e, item, false)}
                     onDoubleClick={(e) => handleInteraction(e, item, true)}
-                    className="flex flex-col items-center gap-2 w-24 p-2 rounded-lg cursor-default interactive"
+                    className="flex flex-col items-center gap-1.5 w-24 p-2 rounded-lg cursor-default interactive"
                   >
-                    <div className={`w-16 h-16 flex items-center justify-center rounded-xl transition-colors ${isSelected ? 'bg-white/10 ring-1 ring-white/20' : ''}`}>
-                      <Icon size={42} className={item.color} strokeWidth={1.5} />
+                    <div className={`w-14 h-14 flex items-center justify-center rounded-xl transition-colors ${isSelected ? 'bg-white/15 ring-1 ring-white/25' : 'hover:bg-white/5'}`}>
+                      <Icon size={36} className={item.color} strokeWidth={1.5} />
                     </div>
                     <span className={`text-[11px] text-center leading-tight px-1.5 py-0.5 rounded ${isSelected ? 'bg-blue-600 text-white' : 'text-os-text'}`}>
                       {item.name}
@@ -158,19 +207,19 @@ export default function Finder() {
                   </div>
                 );
               })}
-              {currentFiles.length === 0 && <div className="text-zinc-500 text-sm w-full text-center mt-10">Folder is empty</div>}
+              {currentFiles.length === 0 && <div className="opacity-50 text-sm w-full text-center mt-10">No matching files</div>}
             </div>
           ) : (
             <div className="flex flex-col">
-              <div className="flex text-xs font-semibold text-zinc-500 border-b border-os-border pb-2 mb-2 px-2">
+              <div className="flex text-xs font-semibold opacity-50 border-b border-os-border pb-2 mb-2 px-2">
                 <div className="flex-1">Name</div>
                 <div className="w-32 hidden sm:block">Kind</div>
               </div>
               {currentFiles.map((item) => {
                 const Icon = item.icon;
-                const isSelected = selectedFile === item.id;
+                const isSelected = selectedFile === item.name;
                 return (
-                  <div 
+                  <div
                     key={item.name}
                     onClick={(e) => handleInteraction(e, item, false)}
                     onDoubleClick={(e) => handleInteraction(e, item, true)}
@@ -178,7 +227,7 @@ export default function Finder() {
                   >
                     <Icon size={16} className={`mr-3 ${isSelected ? 'text-white' : item.color}`} />
                     <div className="flex-1 truncate">{item.name}</div>
-                    <div className={`w-32 text-xs hidden sm:block ${isSelected ? 'text-blue-200' : 'text-zinc-500'}`}>
+                    <div className={`w-32 text-xs hidden sm:block ${isSelected ? 'text-blue-200' : 'opacity-50'}`}>
                       {item.type === 'folder' ? 'Folder' : 'Application'}
                     </div>
                   </div>
@@ -192,13 +241,13 @@ export default function Finder() {
   );
 }
 
-function SidebarItem({ icon: Icon, label, active, onClick }: { icon: any, label: string, active: boolean, onClick: () => void }) {
+function SidebarItem({ icon: Icon, label, active, onClick }: { icon: any; label: string; active: boolean; onClick: () => void }) {
   return (
-    <div 
+    <div
       onClick={onClick}
-      className={`flex items-center gap-2 px-2 py-1.5 rounded-md cursor-default interactive ${active ? 'bg-white/20 text-white font-semibold' : 'text-zinc-400 hover:bg-white/10 hover:text-os-text'}`}
+      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-default interactive ${active ? 'bg-[#0058d0] text-white font-semibold' : 'opacity-75 hover:bg-white/10 hover:opacity-100'}`}
     >
-      <Icon size={14} className={active ? 'text-blue-400' : ''} />
+      <Icon size={14} />
       <span>{label}</span>
     </div>
   );

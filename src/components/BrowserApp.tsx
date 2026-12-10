@@ -1,69 +1,150 @@
 'use client';
 import { useState } from 'react';
-import { Globe, ArrowLeft, ArrowRight, RotateCw, Home, Lock } from 'lucide-react';
+import { Globe, ArrowLeft, ArrowRight, RotateCw, Home, Lock, ExternalLink } from 'lucide-react';
+
+const GOOGLE_HOME = 'https://www.google.com/webhp?igu=1';
+
+const BOOKMARKS = [
+  { label: 'Google', url: GOOGLE_HOME },
+  { label: 'ESP Core', url: 'https://esp-frontend-s719.vercel.app/' },
+  { label: 'ConnectAlumni', url: 'https://alumni-network-frontend-sepia.vercel.app/' },
+  { label: 'HealthCare UI', url: 'https://impritamk.github.io/HealthCare-Management-System/' },
+  { label: 'Wikipedia', url: 'https://en.m.wikipedia.org/' },
+];
 
 export default function BrowserApp() {
-  // 👇 Uses the specific Google URL that bypasses the iframe block
-  const GOOGLE_HOME = 'https://www.google.com/webhp?igu=1';
-  
+  const [history, setHistory] = useState<string[]>([GOOGLE_HOME]);
+  const [historyIndex, setHistoryIndex] = useState(0);
   const [urlInput, setUrlInput] = useState(GOOGLE_HOME);
   const [currentUrl, setCurrentUrl] = useState(GOOGLE_HOME);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleNavigate = (e: React.FormEvent) => {
-    e.preventDefault();
-    let finalUrl = urlInput;
+  const navigate = (rawUrl: string) => {
+    let finalUrl = rawUrl.trim();
+    if (!finalUrl) return;
     if (!finalUrl.startsWith('http://') && !finalUrl.startsWith('https://')) {
-      finalUrl = 'https://' + finalUrl;
+      finalUrl = finalUrl.includes('.') ? 'https://' + finalUrl : `https://www.google.com/search?igu=1&q=${encodeURIComponent(finalUrl)}`;
     }
-    
-    // Auto-correct if they just type "google.com" so it doesn't crash the iframe
     if (finalUrl === 'https://google.com' || finalUrl === 'https://www.google.com') {
       finalUrl = GOOGLE_HOME;
     }
 
+    const nextHistory = history.slice(0, historyIndex + 1);
+    nextHistory.push(finalUrl);
+    setHistory(nextHistory);
+    setHistoryIndex(nextHistory.length - 1);
     setCurrentUrl(finalUrl);
     setUrlInput(finalUrl);
     setIsLoading(true);
   };
 
-  const handleHome = () => {
-    setCurrentUrl(GOOGLE_HOME);
-    setUrlInput(GOOGLE_HOME);
-    setIsLoading(true);
+  const handleBack = () => {
+    if (historyIndex > 0) {
+      const idx = historyIndex - 1;
+      setHistoryIndex(idx);
+      setCurrentUrl(history[idx]);
+      setUrlInput(history[idx]);
+      setIsLoading(true);
+    }
+  };
+
+  const handleForward = () => {
+    if (historyIndex < history.length - 1) {
+      const idx = historyIndex + 1;
+      setHistoryIndex(idx);
+      setCurrentUrl(history[idx]);
+      setUrlInput(history[idx]);
+      setIsLoading(true);
+    }
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#ececec] dark:bg-[#1e1e1e] font-sans">
-      
-      {/* Browser Toolbar (Safari Style) */}
-      <div className="h-12 sm:h-14 bg-gradient-to-b from-[#f5f5f5] to-[#e8e8e8] dark:from-[#3a3a3c] dark:to-[#2d2d2d] border-b border-zinc-300 dark:border-zinc-700 flex items-center px-2 sm:px-4 gap-2 sm:gap-4 shrink-0">
-        
-        {/* Nav Buttons */}
-        <div className="flex items-center gap-2 sm:gap-3 text-zinc-500 dark:text-zinc-400 shrink-0">
-          <button className="p-1 hover:text-zinc-800 dark:hover:text-zinc-100 transition-colors disabled:opacity-30"><ArrowLeft size={16} className="sm:w-[18px] sm:h-[18px]" /></button>
-          <button className="p-1 hover:text-zinc-800 dark:hover:text-zinc-100 transition-colors disabled:opacity-30 opacity-30"><ArrowRight size={16} className="sm:w-[18px] sm:h-[18px]" /></button>
-          <button onClick={() => { setIsLoading(true); const temp = currentUrl; setCurrentUrl(''); setTimeout(() => setCurrentUrl(temp), 50); }} className="p-1 hover:text-zinc-800 dark:hover:text-zinc-100 transition-colors hidden sm:block"><RotateCw size={16} /></button>
-          <button onClick={handleHome} className="p-1 hover:text-zinc-800 dark:hover:text-zinc-100 transition-colors"><Home size={16} className="sm:w-[18px] sm:h-[18px]" /></button>
+    <div className="w-full h-full flex flex-col bg-os-window text-os-text font-sans">
+      {/* Safari Toolbar */}
+      <div className="h-12 bg-os-panel border-b border-os-border flex items-center px-2 sm:px-4 gap-2 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <button
+            onClick={handleBack}
+            disabled={historyIndex === 0}
+            className="p-1.5 rounded hover:bg-white/10 disabled:opacity-30 transition-colors"
+            title="Back"
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <button
+            onClick={handleForward}
+            disabled={historyIndex >= history.length - 1}
+            className="p-1.5 rounded hover:bg-white/10 disabled:opacity-30 transition-colors"
+            title="Forward"
+          >
+            <ArrowRight size={15} />
+          </button>
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              const temp = currentUrl;
+              setCurrentUrl('');
+              setTimeout(() => setCurrentUrl(temp), 40);
+            }}
+            className="p-1.5 rounded hover:bg-white/10 transition-colors hidden sm:block"
+            title="Reload"
+          >
+            <RotateCw size={14} />
+          </button>
+          <button
+            onClick={() => navigate(GOOGLE_HOME)}
+            className="p-1.5 rounded hover:bg-white/10 transition-colors"
+            title="Home"
+          >
+            <Home size={15} />
+          </button>
         </div>
 
         {/* URL Bar */}
-        <form onSubmit={handleNavigate} className="flex-1 max-w-2xl mx-auto relative group min-w-0">
-          <div className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500">
-            <Lock size={10} className="sm:w-[12px] sm:h-[12px]" />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(urlInput);
+          }}
+          className="flex-1 max-w-2xl mx-auto relative min-w-0"
+        >
+          <div className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50">
+            <Lock size={11} />
           </div>
-          <input 
-            type="text" 
+          <input
+            type="text"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            className="w-full bg-white dark:bg-[#1c1c1e] border border-zinc-300 dark:border-zinc-700 rounded-md py-1 sm:py-1.5 pl-7 sm:pl-8 pr-3 sm:pr-4 text-[11px] sm:text-[13px] text-center text-zinc-800 dark:text-zinc-200 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400/50 transition-all truncate"
+            className="w-full bg-os-surface border border-os-border rounded-md py-1 pl-7 pr-3 text-xs text-center outline-none focus:border-blue-500 transition-all truncate"
           />
         </form>
 
-        <div className="w-[88px] hidden md:block shrink-0"></div> {/* Spacer */}
+        <a
+          href={currentUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="p-1.5 rounded hover:bg-white/10 opacity-70 hover:opacity-100 transition-colors shrink-0"
+          title="Open in External Browser Tab"
+        >
+          <ExternalLink size={14} />
+        </a>
       </div>
 
-      {/* Progress Bar (Fake loading) */}
+      {/* Bookmarks Bar */}
+      <div className="h-8 bg-os-panel/70 border-b border-os-border px-3 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] shrink-0">
+        {BOOKMARKS.map((bm) => (
+          <button
+            key={bm.label}
+            onClick={() => navigate(bm.url)}
+            className={`px-2.5 py-0.5 rounded text-[11px] whitespace-nowrap transition-colors ${
+              currentUrl === bm.url ? 'bg-[#0058d0] text-white' : 'opacity-75 hover:opacity-100 hover:bg-white/10'
+            }`}
+          >
+            {bm.label}
+          </button>
+        ))}
+      </div>
+
       {isLoading && (
         <div className="h-[2px] bg-transparent shrink-0">
           <div className="h-full bg-blue-500 animate-[loading_1s_ease-in-out_forwards]" onAnimationEnd={() => setIsLoading(false)}></div>
@@ -71,12 +152,12 @@ export default function BrowserApp() {
       )}
 
       {/* Viewport */}
-      <div className="flex-1 bg-white dark:bg-black relative">
+      <div className="flex-1 bg-white relative">
         {currentUrl ? (
-          <iframe 
-            src={currentUrl} 
+          <iframe
+            src={currentUrl}
             className="w-full h-full border-none"
-            title="Web Browser"
+            title="WebSphere Browser"
             onLoad={() => setIsLoading(false)}
             sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
           />
@@ -87,13 +168,7 @@ export default function BrowserApp() {
         )}
       </div>
 
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes loading {
-          0% { width: 0%; }
-          50% { width: 70%; }
-          100% { width: 100%; }
-        }
-      `}} />
+      <style dangerouslySetInnerHTML={{ __html: `@keyframes loading { 0% { width: 0%; } 50% { width: 70%; } 100% { width: 100%; } }` }} />
     </div>
   );
 }

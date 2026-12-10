@@ -2,28 +2,30 @@
 
 /* 1. Base Variables (Defaults to Dark Mode) */
 :root {
-  /* Standard Next.js vars */
   --background: #000000;
   --foreground: #ededed;
 
-  /* Pritam_OS Custom Theme Vars */
   --os-bg: #000000;
-  --os-window: #1e1e1e;
-  --os-panel: #141414;
-  --os-text: #f4f4f4;
-  --os-border: rgba(255, 255, 255, 0.1);
+  --os-window: #161618;
+  --os-panel: #111113;
+  --os-surface: #1e1e22;
+  --os-text: #f4f4f5;
+  --os-muted: #a1a1aa;
+  --os-border: rgba(255, 255, 255, 0.12);
 }
 
 /* 2. Light Mode Override */
 [data-theme="light"] {
-  --background: #f3f4f6;
-  --foreground: #171717;
+  --background: #e5e7eb;
+  --foreground: #111827;
 
-  --os-bg: #f3f4f6;          /* Light gray desktop */
-  --os-window: #ffffff;      /* Pure white windows */
-  --os-panel: #f9fafb;       /* Slightly off-white sidebars */
-  --os-text: #111827;        /* Near-black text */
-  --os-border: rgba(0, 0, 0, 0.1); /* Dark border */
+  --os-bg: #f3f4f6;
+  --os-window: #ffffff;
+  --os-panel: #f4f4f6;
+  --os-surface: #e5e7eb;
+  --os-text: #111827;
+  --os-muted: #4b5563;
+  --os-border: rgba(0, 0, 0, 0.12);
 }
 
 /* 3. Midnight Mode Override */
@@ -31,11 +33,13 @@
   --background: #020617;
   --foreground: #e2e8f0;
 
-  --os-bg: #020617;          /* Extremely dark slate */
-  --os-window: #0f172a;      /* Dark blue window */
-  --os-panel: #090e1a;       /* Darker blue sidebar */
-  --os-text: #e2e8f0;        /* Soft blue-white text */
-  --os-border: rgba(148, 163, 184, 0.1); /* Soft blue border */
+  --os-bg: #020617;
+  --os-window: #0f172a;
+  --os-panel: #090e1a;
+  --os-surface: #1e293b;
+  --os-text: #e2e8f0;
+  --os-muted: #94a3b8;
+  --os-border: rgba(148, 163, 184, 0.16);
 }
 
 /* 4. Tailwind v4 Theme Mapping */
@@ -44,28 +48,57 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  
-  /* Expose OS variables as Tailwind utility classes (e.g., bg-os-window) */
+
   --color-os-bg: var(--os-bg);
   --color-os-window: var(--os-window);
   --color-os-panel: var(--os-panel);
+  --color-os-surface: var(--os-surface);
   --color-os-text: var(--os-text);
+  --color-os-muted: var(--os-muted);
   --color-os-border: var(--os-border);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
 }
 
 html {
   scroll-behavior: smooth;
 }
 
+/* Scrollbar polish */
+.mac-scrollbar::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.mac-scrollbar::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mac-scrollbar::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.35);
+  border-radius: 9999px;
+}
+
+.mac-scrollbar::-webkit-scrollbar-thumb:hover,
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.55);
+}
+
 @keyframes shimmer {
   0% { transform: translateX(-100%); }
   100% { transform: translateX(200%); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.98) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 /* --- X-RAY MODE --- */
@@ -77,4 +110,3 @@ html {
   opacity: 0.3 !important;
   filter: grayscale(100%) !important;
 }
-
