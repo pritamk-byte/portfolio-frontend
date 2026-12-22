@@ -1,11 +1,37 @@
 'use client';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  Command, ArrowRight, Folder, EyeOff, Eye, Trash2, X, Moon, RotateCcw, Power,
-  Image as ImageIcon, Wifi, WifiOff, BatteryMedium, Loader2, ShoppingBag, Camera, Layers
+  Command, ArrowRight, Folder, Mail, Music2, Code2, Calculator as CalcIcon, TerminalSquare,
+  SquarePen, Palette, Globe, Users, FileText, FileCode, Gamepad2, Camera, CloudSun,
+  Activity, Compass, Crosshair, EyeOff, Eye, Trash2, X, Moon, RotateCcw, Power,
+  Image as ImageIcon, Wifi, WifiOff, BatteryMedium, Loader2, Settings, Rocket
 } from 'lucide-react';
-import { WALLPAPERS, VIRTUAL_FILES, PORTFOLIO_PROJECTS, notifyOS } from '@/lib/portfolioData';
-import { useOS } from '@/context/OSContext';
+import { WALLPAPERS, notifyOS } from '@/lib/portfolioData';
+
+const initialDesktopIcons = [
+  { id: 'profile', label: 'Pritam_OS', icon: Folder, color: 'text-blue-400', fill: 'fill-blue-400/20', isCustomFolder: false },
+  { id: 'launchpad', label: 'Launchpad', icon: Rocket, color: 'text-sky-400', fill: '', isCustomFolder: false },
+  { id: 'settings', label: 'Settings', icon: Settings, color: 'text-zinc-300', fill: '', isCustomFolder: false },
+  { id: 'vscode', label: 'VS Code', icon: Code2, color: 'text-blue-500', fill: '', isCustomFolder: false },
+  { id: 'terminal', label: 'Terminal', icon: TerminalSquare, color: 'text-emerald-400', fill: '', isCustomFolder: false },
+  { id: 'notes', label: 'Notes.app', icon: SquarePen, color: 'text-amber-400', fill: '', isCustomFolder: false },
+  { id: 'calc', label: 'Calculator', icon: CalcIcon, color: 'text-orange-400', fill: '', isCustomFolder: false },
+  { id: 'activity', label: 'Activity Monitor', icon: Activity, color: 'text-emerald-400', fill: '', isCustomFolder: false },
+  { id: 'contact', label: 'Mail.app', icon: Mail, color: 'text-purple-400', fill: '', isCustomFolder: false },
+  { id: 'player', label: 'VibeTunes.app', icon: Music2, color: 'text-rose-500', fill: '', isCustomFolder: false },
+  { id: 'paint', label: 'Studio.app', icon: Palette, color: 'text-pink-400', fill: '', isCustomFolder: false },
+  { id: 'esp', label: 'ESP Core', icon: Globe, color: 'text-blue-400', fill: '', isCustomFolder: false },
+  { id: 'alumni', label: 'ConnectAlumni', icon: Users, color: 'text-orange-400', fill: '', isCustomFolder: false },
+  { id: 'resume', label: 'Resume.pdf', icon: FileText, color: 'text-white', fill: '', isCustomFolder: false },
+  { id: 'guide', label: 'commands.txt', icon: FileCode, color: 'text-zinc-200', fill: '', isCustomFolder: false },
+  { id: 'network', label: 'Network.app', icon: Users, color: 'text-indigo-400', fill: '', isCustomFolder: false },
+  { id: 'snake', label: 'Data Worm', icon: Gamepad2, color: 'text-emerald-400', fill: '', isCustomFolder: false },
+  { id: 'minesweeper', label: 'Cyber Sweeper', icon: Crosshair, color: 'text-red-400', fill: '', isCustomFolder: false },
+  { id: 'lens', label: 'Lens.app', icon: Camera, color: 'text-zinc-100', fill: '', isCustomFolder: false },
+  { id: 'weather', label: 'Forecast.app', icon: CloudSun, color: 'text-blue-400', fill: '', isCustomFolder: false },
+  { id: 'browser', label: 'Web Browser', icon: Compass, color: 'text-blue-400', fill: '', isCustomFolder: false },
+  { id: 'trash', label: 'Recycle Bin', icon: Trash2, color: 'text-zinc-400', fill: 'fill-zinc-400/20', isCustomFolder: false },
+];
 
 const EXPIRATION_TIME_MS = 60 * 60 * 1000;
 
@@ -30,15 +56,15 @@ const WallpaperLayer = ({ activeIdx }: { activeIdx: number }) => {
 };
 
 function DraggableIcon({
-  item, index, isSelected, renameTarget, onClearRenameTarget, onSelect, onOpen, onRename, onContextMenu
+  item, index, isSelected, renameTarget, onClearRenameTarget, onClick, onDoubleClick, onRename, onContextMenu
 }: {
   item: any;
   index: number;
   isSelected: boolean;
   renameTarget: string | null;
   onClearRenameTarget: () => void;
-  onSelect: (e: React.MouseEvent, id: string) => void;
-  onOpen: (id: string) => void;
+  onClick: (e: React.MouseEvent, id: string) => void;
+  onDoubleClick: (id: string) => void;
   onRename: (id: string, newLabel: string) => void;
   onContextMenu: (e: React.MouseEvent, id: string) => void;
 }) {
@@ -50,16 +76,15 @@ function DraggableIcon({
 
   const dragStart = useRef({ x: 0, y: 0 });
   const originalPos = useRef({ x: 0, y: 0 });
-  const pointerDownPos = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     const computeLayout = () => {
       const screenWidth = window.innerWidth;
       const screenHeight = window.innerHeight;
-      const rightMargin = screenWidth < 768 ? 16 : 24;
-      const topMargin = 44;
-      const verticalSpacing = 90;
-      const horizontalSpacing = 86;
+      const rightMargin = screenWidth < 768 ? 16 : 28;
+      const topMargin = 48;
+      const verticalSpacing = 92;
+      const horizontalSpacing = 88;
 
       const maxPerColumn = Math.max(1, Math.floor((screenHeight - topMargin - 110) / verticalSpacing));
       const column = Math.floor(index / maxPerColumn);
@@ -91,23 +116,21 @@ function DraggableIcon({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isEditing) return;
     e.stopPropagation();
-    onSelect(e as unknown as React.MouseEvent, item.id);
+    onClick(e as unknown as React.MouseEvent, item.id);
     setIsDragging(true);
     originalPos.current = { x: pos.x, y: pos.y };
-    pointerDownPos.current = { x: e.clientX, y: e.clientY };
     dragStart.current = { x: e.clientX - pos.x, y: e.clientY - pos.y };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDragging) return;
-    const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
-    if (dist < 4) return;
-    let newX = e.clientX - dragStart.current.x;
-    let newY = e.clientY - dragStart.current.y;
-    newX = Math.max(8, Math.min(window.innerWidth - 84, newX));
-    newY = Math.max(34, Math.min(window.innerHeight - 130, newY));
-    setPos({ x: newX, y: newY });
+    if (isDragging) {
+      let newX = e.clientX - dragStart.current.x;
+      let newY = e.clientY - dragStart.current.y;
+      newX = Math.max(8, Math.min(window.innerWidth - 84, newX));
+      newY = Math.max(34, Math.min(window.innerHeight - 130, newY));
+      setPos({ x: newX, y: newY });
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -115,12 +138,8 @@ function DraggableIcon({
     setIsDragging(false);
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch { /* ignore */ }
-
-    const moved = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y);
-    if (moved < 5) {
-      setPos({ x: originalPos.current.x, y: originalPos.current.y });
-      return;
+    } catch {
+      // Ignore
     }
 
     const currentRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -162,10 +181,6 @@ function DraggableIcon({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        if (!isEditing) onOpen(item.id);
-      }}
       onContextMenu={(e) => onContextMenu(e, item.id)}
       className={`absolute flex flex-col items-center gap-1 w-18 group touch-none desktop-icon ${
         isDragging ? 'cursor-grabbing z-50 transition-none' : 'cursor-default z-10 transition-all duration-200 ease-out'
@@ -173,13 +188,15 @@ function DraggableIcon({
       style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
     >
       <div
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          if (!isEditing) onDoubleClick(item.id);
+        }}
         className={`w-13 h-13 flex items-center justify-center rounded-xl transition-all duration-150 ${
-          isSelected
-            ? 'bg-white/25 border border-white/45 shadow-lg backdrop-blur-md ring-2 ring-blue-400/50'
-            : 'bg-transparent border border-transparent group-hover:bg-white/8'
+          isSelected ? 'bg-white/20 border border-white/35 shadow-lg backdrop-blur-sm' : 'bg-transparent border border-transparent group-hover:bg-white/5'
         }`}
       >
-        <Icon size={29} className={`${item.color} ${item.fill || ''} drop-shadow-lg`} strokeWidth={1.6} />
+        <Icon size={30} className={`${item.color} ${item.fill} drop-shadow-lg`} strokeWidth={1.6} />
       </div>
 
       {isEditing ? (
@@ -208,7 +225,7 @@ function DraggableIcon({
             }
           }}
           className={`text-[11px] font-medium px-1.5 py-0.5 rounded text-center leading-tight tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] select-none w-full overflow-hidden text-ellipsis line-clamp-2 wrap-break-word ${
-            isSelected ? 'bg-[#0058d0] text-white' : 'text-zinc-100 bg-transparent'
+            isSelected ? 'bg-blue-600 text-white' : 'text-zinc-100 bg-transparent'
           }`}
         >
           {item.label}
@@ -219,81 +236,33 @@ function DraggableIcon({
 }
 
 export default function Hero() {
-  const {
-    installedApps,
-    desktopWpIdx,
-    setDesktopWpIdx,
-    lockWpIdx,
-    setLockWpIdx,
-    lockIdleSeconds,
-    setQuickLookItem,
-    setMissionControlOpen,
-    triggerScreenshot,
-  } = useOS();
-
   const [progress, setProgress] = useState<number>(0);
   const [bootStage, setBootStage] = useState<'loading' | 'login' | 'desktop'>('loading');
+
+  const [desktopWpIdx, setDesktopWpIdx] = useState(0);
+  const [lockWpIdx, setLockWpIdx] = useState(1);
 
   const [contextMenu, setContextMenu] = useState<{ show: boolean; x: number; y: number; targetId: string | null }>({ show: false, x: 0, y: 0, targetId: null });
   const [selectedIcon, setSelectedIcon] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
 
-  // LOCK SCREEN & SCREENSAVER STATE
+  // LOCK SCREEN STATE
   const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
-  const [isScreensaverActive, setIsScreensaverActive] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // STATUS & POWER
   const [batteryLevel, setBatteryLevel] = useState(100);
   const [isOnline, setIsOnline] = useState(true);
+
   const [isAsleep, setIsAsleep] = useState(false);
   const [isShuttingDown, setIsShuttingDown] = useState(false);
   const [isPoweredOff, setIsPoweredOff] = useState(false);
 
   const [showIcons, setShowIcons] = useState(true);
   const [showDock, setShowDock] = useState(true);
-  const [customFolders, setCustomFolders] = useState<any[]>([]);
-  const [recycledCount, setRecycledCount] = useState(0);
-
-  const refreshTrashCount = () => {
-    try {
-      const rec = JSON.parse(localStorage.getItem('pritam_os_recycled_items') || '[]');
-      setRecycledCount(Array.isArray(rec) ? rec.length : 0);
-    } catch {
-      setRecycledCount(0);
-    }
-  };
-
-  const loadCustomFolders = () => {
-    const savedCustomIcons = localStorage.getItem('pritam_os_custom_folders');
-    if (savedCustomIcons) {
-      try {
-        const parsed = JSON.parse(savedCustomIcons);
-        setCustomFolders(parsed.map((folder: any) => ({ ...folder, icon: Folder })));
-      } catch {
-        setCustomFolders([]);
-      }
-    } else {
-      setCustomFolders([]);
-    }
-    refreshTrashCount();
-  };
-
-  const desktopIcons = useMemo(() => {
-    const appIcons = installedApps
-      .filter((a) => a.showOnDesktop !== false)
-      .map((a) => ({
-        id: a.id,
-        label: a.id === 'trash' && recycledCount > 0 ? `Trash (${recycledCount})` : a.label,
-        icon: a.icon,
-        color: a.color,
-        fill: a.fill || '',
-        isCustomFolder: false,
-      }));
-    return [...appIcons, ...customFolders];
-  }, [installedApps, customFolders, recycledCount]);
+  const [icons, setIcons] = useState(initialDesktopIcons);
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -320,50 +289,12 @@ export default function Hero() {
   }, []);
 
   const timeString = currentTime.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const secondsString = currentTime.toLocaleTimeString('en-US', { second: '2-digit' }).slice(-2);
-  const dateString = currentTime.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-
-  // LOCK SCREEN INACTIVITY TIMER -> SMOOTH AMBIENT SCREENSAVER
-  useEffect(() => {
-    if (bootStage !== 'login' || showPasswordPrompt || isAsleep || isPoweredOff || isShuttingDown) {
-      setIsScreensaverActive(false);
-      return;
-    }
-
-    let idleTimer: ReturnType<typeof setTimeout>;
-    const startTimer = () => {
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        setIsScreensaverActive(true);
-      }, Math.max(5, lockIdleSeconds) * 1000);
-    };
-
-    const wakeActivity = () => {
-      setIsScreensaverActive((prev) => {
-        if (prev) return false;
-        return prev;
-      });
-      startTimer();
-    };
-
-    startTimer();
-    window.addEventListener('mousemove', wakeActivity);
-    window.addEventListener('keydown', wakeActivity);
-    window.addEventListener('pointerdown', wakeActivity);
-    window.addEventListener('touchstart', wakeActivity);
-
-    return () => {
-      clearTimeout(idleTimer);
-      window.removeEventListener('mousemove', wakeActivity);
-      window.removeEventListener('keydown', wakeActivity);
-      window.removeEventListener('pointerdown', wakeActivity);
-      window.removeEventListener('touchstart', wakeActivity);
-    };
-  }, [bootStage, showPasswordPrompt, isAsleep, isPoweredOff, isShuttingDown, lockIdleSeconds]);
+  const dateString = currentTime.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   useEffect(() => {
     if (!isAsleep) return;
     const wakeUp = () => setIsAsleep(false);
+
     const timeoutId = setTimeout(() => {
       window.addEventListener('keydown', wakeUp);
       window.addEventListener('mousemove', wakeUp);
@@ -381,10 +312,6 @@ export default function Hero() {
   useEffect(() => {
     const handleAnyKey = (e: KeyboardEvent) => {
       if (bootStage === 'login' && !isAsleep && !isPoweredOff && !isShuttingDown) {
-        if (isScreensaverActive) {
-          setIsScreensaverActive(false);
-          return;
-        }
         if (!showPasswordPrompt) {
           setShowPasswordPrompt(true);
         } else if (e.key === 'Escape') {
@@ -394,7 +321,7 @@ export default function Hero() {
     };
     window.addEventListener('keydown', handleAnyKey);
     return () => window.removeEventListener('keydown', handleAnyKey);
-  }, [bootStage, showPasswordPrompt, isScreensaverActive, isAsleep, isPoweredOff, isShuttingDown]);
+  }, [bootStage, showPasswordPrompt, isAsleep, isPoweredOff, isShuttingDown]);
 
   useEffect(() => {
     if (showPasswordPrompt && passwordInputRef.current) {
@@ -402,7 +329,34 @@ export default function Hero() {
     }
   }, [showPasswordPrompt]);
 
+  const loadDesktopIcons = () => {
+    const savedCustomIcons = localStorage.getItem('pritam_os_custom_folders');
+    if (savedCustomIcons) {
+      try {
+        const parsed = JSON.parse(savedCustomIcons);
+        const remapped = parsed.map((folder: any) => ({ ...folder, icon: Folder }));
+        setIcons([...initialDesktopIcons, ...remapped]);
+      } catch {
+        setIcons(initialDesktopIcons);
+      }
+    } else {
+      setIcons(initialDesktopIcons);
+    }
+  };
+
   useEffect(() => {
+    const savedDWP = localStorage.getItem('pritam_os_desktop_wp');
+    if (savedDWP !== null) {
+      const idx = parseInt(savedDWP);
+      if (!isNaN(idx)) setDesktopWpIdx(idx % WALLPAPERS.length);
+    }
+
+    const savedLWP = localStorage.getItem('pritam_os_lockscreen_wp');
+    if (savedLWP !== null) {
+      const idx = parseInt(savedLWP);
+      if (!isNaN(idx)) setLockWpIdx(idx % WALLPAPERS.length);
+    }
+
     const savedIcons = localStorage.getItem('pritam_os_show_icons');
     if (savedIcons !== null) setShowIcons(savedIcons === 'true');
 
@@ -412,7 +366,7 @@ export default function Hero() {
       setTimeout(() => window.dispatchEvent(new CustomEvent('toggle-dock', { detail: savedDock === 'true' })), 500);
     }
 
-    loadCustomFolders();
+    loadDesktopIcons();
 
     const lastActive = localStorage.getItem('pritam_os_last_active');
     const now = Date.now();
@@ -427,8 +381,23 @@ export default function Hero() {
     }
 
     const handleNextDesktopWp = () => {
-      setDesktopWpIdx((desktopWpIdx + 1) % WALLPAPERS.length);
+      setDesktopWpIdx((prev) => {
+        const next = (prev + 1) % WALLPAPERS.length;
+        window.dispatchEvent(new CustomEvent('wallpaper-updated', { detail: next }));
+        return next;
+      });
     };
+
+    const handleSetDesktopWp = (e: Event) => {
+      const idx = (e as CustomEvent<number>).detail;
+      if (typeof idx === 'number') setDesktopWpIdx(idx % WALLPAPERS.length);
+    };
+
+    const handleSetLockWp = (e: Event) => {
+      const idx = (e as CustomEvent<number>).detail;
+      if (typeof idx === 'number') setLockWpIdx(idx % WALLPAPERS.length);
+    };
+
     const handleToggleIconsEvt = () => {
       setShowIcons((prev) => {
         const next = !prev;
@@ -436,7 +405,12 @@ export default function Hero() {
         return next;
       });
     };
-    const handleSetIconsVisible = (e: Event) => setShowIcons((e as CustomEvent<boolean>).detail);
+
+    const handleSetIconsVisible = (e: Event) => {
+      const visible = (e as CustomEvent<boolean>).detail;
+      setShowIcons(visible);
+    };
+
     const handleRequestToggleDock = () => {
       setShowDock((prev) => {
         const next = !prev;
@@ -445,16 +419,21 @@ export default function Hero() {
         return next;
       });
     };
-    const handleToggleDockSync = (e: Event) => setShowDock((e as CustomEvent<boolean>).detail);
+
+    const handleToggleDockSync = (e: Event) => {
+      setShowDock((e as CustomEvent<boolean>).detail);
+    };
+
     const handleSystemLock = () => {
       localStorage.removeItem('pritam_os_last_active');
       setBootStage('login');
       setShowPasswordPrompt(false);
-      setIsScreensaverActive(false);
       setIsSubmittingLogin(false);
       window.dispatchEvent(new Event('system-lock-triggered'));
     };
+
     const handleSystemSleep = () => setIsAsleep(true);
+
     const handleSystemShutdown = () => {
       localStorage.removeItem('pritam_os_last_active');
       window.dispatchEvent(new Event('system-lock-triggered'));
@@ -462,18 +441,22 @@ export default function Hero() {
       setTimeout(() => {
         setIsShuttingDown(false);
         setIsPoweredOff(true);
-      }, 2000);
+      }, 2200);
     };
+
     const handleSystemRestart = () => {
       localStorage.removeItem('pritam_os_last_active');
       window.dispatchEvent(new Event('system-lock-triggered'));
       setIsShuttingDown(true);
-      setTimeout(() => window.location.reload(), 1600);
+      setTimeout(() => {
+        window.location.reload();
+      }, 1800);
     };
 
-    window.addEventListener('sync-folders', loadCustomFolders);
-    window.addEventListener('trash-emptied', refreshTrashCount);
+    window.addEventListener('sync-folders', loadDesktopIcons);
     window.addEventListener('next-wallpaper', handleNextDesktopWp);
+    window.addEventListener('set-wallpaper', handleSetDesktopWp);
+    window.addEventListener('set-lockscreen-wallpaper', handleSetLockWp);
     window.addEventListener('toggle-icons', handleToggleIconsEvt);
     window.addEventListener('set-icons-visible', handleSetIconsVisible);
     window.addEventListener('request-toggle-dock', handleRequestToggleDock);
@@ -484,9 +467,10 @@ export default function Hero() {
     window.addEventListener('system-restart', handleSystemRestart);
 
     return () => {
-      window.removeEventListener('sync-folders', loadCustomFolders);
-      window.removeEventListener('trash-emptied', refreshTrashCount);
+      window.removeEventListener('sync-folders', loadDesktopIcons);
       window.removeEventListener('next-wallpaper', handleNextDesktopWp);
+      window.removeEventListener('set-wallpaper', handleSetDesktopWp);
+      window.removeEventListener('set-lockscreen-wallpaper', handleSetLockWp);
       window.removeEventListener('toggle-icons', handleToggleIconsEvt);
       window.removeEventListener('set-icons-visible', handleSetIconsVisible);
       window.removeEventListener('request-toggle-dock', handleRequestToggleDock);
@@ -496,23 +480,32 @@ export default function Hero() {
       window.removeEventListener('system-shutdown', handleSystemShutdown);
       window.removeEventListener('system-restart', handleSystemRestart);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktopWpIdx]);
+  }, []);
 
   useEffect(() => {
     const handleCreateFolderEvt = () => {
       const folderId = `folder-${Date.now()}`;
       const newFolder = { id: folderId, label: 'Untitled Folder', icon: Folder, color: 'text-blue-400', fill: 'fill-blue-400/20', isCustomFolder: true };
-      setCustomFolders((prev) => {
-        const updated = [...prev, newFolder];
-        const serializable = updated.map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
-        localStorage.setItem('pritam_os_custom_folders', JSON.stringify(serializable));
-        return updated;
+      setIcons((prev) => {
+        const updatedIcons = [...prev, newFolder];
+        const customOnly = updatedIcons
+          .filter((icon) => icon.isCustomFolder || icon.id.startsWith('folder-'))
+          .map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
+        localStorage.setItem('pritam_os_custom_folders', JSON.stringify(customOnly));
+        return updatedIcons;
       });
     };
     window.addEventListener('create-folder', handleCreateFolderEvt);
     return () => window.removeEventListener('create-folder', handleCreateFolderEvt);
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem('pritam_os_desktop_wp', desktopWpIdx.toString());
+  }, [desktopWpIdx]);
+
+  useEffect(() => {
+    localStorage.setItem('pritam_os_lockscreen_wp', lockWpIdx.toString());
+  }, [lockWpIdx]);
 
   useEffect(() => {
     if (bootStage !== 'loading') return;
@@ -528,33 +521,23 @@ export default function Hero() {
         }
         return prev + Math.floor(Math.random() * 22) + 8;
       });
-    }, 90);
+    }, 100);
     return () => clearInterval(interval);
   }, [bootStage]);
 
-  // Keyboard shortcuts on Desktop icons: Enter to open, Space for Quick Look, Delete for custom folders
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && contextMenu.show) {
         setContextMenu((prev) => ({ ...prev, show: false }));
       }
-      if (bootStage !== 'desktop') return;
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-
-      if (e.key === 'Enter' && selectedIcon) {
-        launchApp(selectedIcon);
-      } else if (e.key === ' ' && selectedIcon) {
-        e.preventDefault();
-        openQuickLookFor(selectedIcon);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIcon?.startsWith('folder-')) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIcon && selectedIcon.startsWith('folder-')) {
+        if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
         handleDeleteFolder(selectedIcon);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedIcon, bootStage, contextMenu.show]);
+  }, [selectedIcon, icons, contextMenu.show]);
 
   useEffect(() => {
     const closeMenu = () => setContextMenu((prev) => ({ ...prev, show: false }));
@@ -562,38 +545,11 @@ export default function Hero() {
     return () => window.removeEventListener('click', closeMenu);
   }, []);
 
-  const openQuickLookFor = (id: string) => {
-    if (id === 'resume') {
-      setQuickLookItem({ title: 'Resume.pdf', subtitle: 'Curriculum Vitae', kind: 'pdf', url: '/resume.pdf', appId: 'resume' });
-      return;
-    }
-    const proj = PORTFOLIO_PROJECTS.find((p) => p.id === id);
-    if (proj) {
-      setQuickLookItem({
-        title: proj.name,
-        subtitle: proj.architecture,
-        kind: 'project',
-        content: `${proj.summary}\n\nTech Stack: ${proj.tech.join(', ')}\nURL: ${proj.url}`,
-        appId: id,
-      });
-      return;
-    }
-    const app = installedApps.find((a) => a.id === id);
-    const sampleCode = VIRTUAL_FILES[0]?.content;
-    setQuickLookItem({
-      title: app?.title || id,
-      subtitle: `${app?.category || 'System'} • v${app?.version || '1.0'}`,
-      kind: 'app',
-      content: id === 'vscode' ? sampleCode : app?.description || 'Pritam_OS Application',
-      appId: id,
-    });
-  };
-
   const handleDesktopContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     if (bootStage !== 'desktop') return;
     const x = Math.min(e.clientX, window.innerWidth - 240);
-    const y = Math.min(e.clientY, window.innerHeight - 320);
+    const y = Math.min(e.clientY, window.innerHeight - 280);
     setContextMenu({ show: true, x, y, targetId: null });
   };
 
@@ -602,7 +558,7 @@ export default function Hero() {
     e.stopPropagation();
     if (bootStage !== 'desktop') return;
     const x = Math.min(e.clientX, window.innerWidth - 220);
-    const y = Math.min(e.clientY, window.innerHeight - 180);
+    const y = Math.min(e.clientY, window.innerHeight - 160);
     setContextMenu({ show: true, x, y, targetId: id });
     setSelectedIcon(id);
   };
@@ -615,10 +571,9 @@ export default function Hero() {
     setTimeout(() => {
       setBootStage('desktop');
       setShowPasswordPrompt(false);
-      setIsScreensaverActive(false);
       setIsSubmittingLogin(false);
       window.dispatchEvent(new Event('system-unlock'));
-      setTimeout(() => window.dispatchEvent(new CustomEvent('launch-app', { detail: 'profile' })), 500);
+      setTimeout(() => window.dispatchEvent(new CustomEvent('launch-app', { detail: 'profile' })), 600);
     }, 250);
   };
 
@@ -627,10 +582,10 @@ export default function Hero() {
     setSelectedIcon(null);
   };
 
-  // Single click selects on desktop; double-click opens
-  const handleIconSelect = (e: React.MouseEvent, id: string) => {
+  const handleIconClick = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    setSelectedIcon(id);
+    if (window.innerWidth < 768) launchApp(id);
+    else setSelectedIcon(id);
   };
 
   const toggleIcons = () => {
@@ -652,17 +607,18 @@ export default function Hero() {
   };
 
   const handleRenameFolder = (id: string, newLabel: string) => {
-    setCustomFolders((prev) => {
-      const updated = prev.map((icon) => (icon.id === id ? { ...icon, label: newLabel } : icon));
-      const serializable = updated.map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
-      localStorage.setItem('pritam_os_custom_folders', JSON.stringify(serializable));
-      return updated;
-    });
+    const updatedIcons = icons.map((icon) => (icon.id === id ? { ...icon, label: newLabel } : icon));
+    setIcons(updatedIcons);
+
+    const customOnly = updatedIcons
+      .filter((icon) => icon.isCustomFolder || icon.id.startsWith('folder-'))
+      .map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
+    localStorage.setItem('pritam_os_custom_folders', JSON.stringify(customOnly));
   };
 
   const handleDeleteFolder = (id: string) => {
     if (!id.startsWith('folder-')) return;
-    const folderToDelete = customFolders.find((icon) => icon.id === id);
+    const folderToDelete = icons.find((icon) => icon.id === id);
     if (!folderToDelete) return;
 
     const recycled = JSON.parse(localStorage.getItem('pritam_os_recycled_items') || '[]');
@@ -676,23 +632,22 @@ export default function Hero() {
     });
     localStorage.setItem('pritam_os_recycled_items', JSON.stringify(recycled));
 
-    setCustomFolders((prev) => {
-      const updated = prev.filter((icon) => icon.id !== id);
-      const serializable = updated.map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
-      localStorage.setItem('pritam_os_custom_folders', JSON.stringify(serializable));
-      return updated;
-    });
+    const updatedIcons = icons.filter((icon) => icon.id !== id);
+    setIcons(updatedIcons);
+
+    const customOnly = updatedIcons
+      .filter((icon) => icon.isCustomFolder || icon.id.startsWith('folder-'))
+      .map((f) => ({ id: f.id, label: f.label, color: f.color, fill: f.fill, isCustomFolder: true }));
+    localStorage.setItem('pritam_os_custom_folders', JSON.stringify(customOnly));
 
     if (selectedIcon === id) setSelectedIcon(null);
     setContextMenu({ show: false, x: 0, y: 0, targetId: null });
-    refreshTrashCount();
     notifyOS('Recycle Bin', `Moved "${folderToDelete.label}" to Trash`, 'info');
   };
 
   const handleEmptyTrash = () => {
     localStorage.setItem('pritam_os_recycled_items', '[]');
     setContextMenu({ show: false, x: 0, y: 0, targetId: null });
-    refreshTrashCount();
     window.dispatchEvent(new Event('trash-emptied'));
     notifyOS('Recycle Bin', 'Trash emptied', 'success');
   };
@@ -706,7 +661,7 @@ export default function Hero() {
 
   return (
     <>
-      {/* 1. BACKGROUND & DESKTOP */}
+      {/* 1. BACKGROUND & DESKTOP (z-0) */}
       <div
         className="fixed inset-0 z-0 bg-black overflow-hidden select-none"
         onContextMenu={handleDesktopContextMenu}
@@ -717,7 +672,7 @@ export default function Hero() {
         <div className={`absolute inset-0 z-10 transition-opacity duration-300 ${bootStage === 'desktop' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
           {showIcons && (
             <div className="relative w-full h-full pointer-events-auto">
-              {desktopIcons.map((item, index) => (
+              {icons.map((item, index) => (
                 <DraggableIcon
                   key={item.id}
                   item={item}
@@ -725,8 +680,8 @@ export default function Hero() {
                   isSelected={selectedIcon === item.id}
                   renameTarget={renameTarget}
                   onClearRenameTarget={() => setRenameTarget(null)}
-                  onSelect={handleIconSelect}
-                  onOpen={launchApp}
+                  onClick={handleIconClick}
+                  onDoubleClick={() => { if (window.innerWidth >= 768) launchApp(item.id); }}
                   onRename={handleRenameFolder}
                   onContextMenu={handleIconContextMenu}
                 />
@@ -737,7 +692,7 @@ export default function Hero() {
 
         {contextMenu.show && bootStage === 'desktop' && (
           <div
-            className="fixed z-[9999] w-56 glass-panel border border-os-border rounded-xl shadow-2xl py-1.5 text-[12px] font-sans text-os-text"
+            className="fixed z-[9999] w-56 bg-os-window/95 backdrop-blur-3xl border border-os-border rounded-xl shadow-2xl py-1.5 text-[12px] font-sans text-os-text"
             style={{ top: contextMenu.y, left: contextMenu.x }}
           >
             {contextMenu.targetId === 'trash' ? (
@@ -751,12 +706,9 @@ export default function Hero() {
             ) : contextMenu.targetId ? (
               <>
                 <button onClick={() => launchApp(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">Open</button>
-                <button onClick={() => openQuickLookFor(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex justify-between">
-                  <span>Quick Look</span><span className="text-[10px] opacity-60 font-mono">Space</span>
-                </button>
                 <button
                   onClick={() => {
-                    const target = desktopIcons.find((i) => i.id === contextMenu.targetId);
+                    const target = icons.find((i) => i.id === contextMenu.targetId);
                     notifyOS('Get Info', `${target?.label || contextMenu.targetId} — Pritam_OS Application`, 'info');
                   }}
                   className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
@@ -765,7 +717,12 @@ export default function Hero() {
                 </button>
                 {contextMenu.targetId.startsWith('folder-') && (
                   <>
-                    <button onClick={() => setRenameTarget(contextMenu.targetId)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">Rename</button>
+                    <button
+                      onClick={() => setRenameTarget(contextMenu.targetId)}
+                      className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
+                    >
+                      Rename
+                    </button>
                     <div className="h-px bg-os-border my-1"></div>
                     <button onClick={() => handleDeleteFolder(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-between">
                       Move to Trash <Trash2 size={14} />
@@ -776,30 +733,26 @@ export default function Hero() {
             ) : (
               <>
                 <button onClick={createNewFolder} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">New Folder</button>
-                <button onClick={() => launchApp('appstore')} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex items-center gap-2">
-                  <ShoppingBag size={12} /> App Store...
-                </button>
                 <button onClick={() => window.dispatchEvent(new Event('open-spotlight'))} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex justify-between items-center">
-                  <span>Spotlight Search</span><span className="text-[10px] opacity-60 font-mono">⌘K</span>
+                  <span>Spotlight Search</span><span className="text-[10px] opacity-60 font-mono tracking-widest">⌘K</span>
                 </button>
-                <button onClick={() => setMissionControlOpen(true)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex items-center gap-2">
-                  <Layers size={12} /> Mission Control
-                </button>
-                <button onClick={triggerScreenshot} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex items-center gap-2">
-                  <Camera size={12} /> Take Screenshot
+                <button onClick={() => window.dispatchEvent(new Event('open-launchpad'))} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">
+                  Open Launchpad
                 </button>
                 <div className="h-px bg-os-border my-1"></div>
-                <button className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center" onClick={toggleIcons}>
+                <div className="px-4 py-1 opacity-50 font-semibold text-[10px] tracking-wider uppercase">View</div>
+                <button className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center group" onClick={toggleIcons}>
                   <span>{showIcons ? 'Hide Desktop Icons' : 'Show Desktop Icons'}</span>
-                  {showIcons ? <EyeOff size={12} /> : <Eye size={12} />}
+                  {showIcons ? <EyeOff size={12} className="opacity-60 group-hover:opacity-100" /> : <Eye size={12} className="opacity-60 group-hover:opacity-100" />}
                 </button>
-                <button className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center" onClick={toggleDock}>
+                <button className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center group" onClick={toggleDock}>
                   <span>{showDock ? 'Hide Dock' : 'Show Dock'}</span>
-                  {showDock ? <EyeOff size={12} /> : <Eye size={12} />}
+                  {showDock ? <EyeOff size={12} className="opacity-60 group-hover:opacity-100" /> : <Eye size={12} className="opacity-60 group-hover:opacity-100" />}
                 </button>
                 <div className="h-px bg-os-border my-1"></div>
+                <div className="px-4 py-1 opacity-50 font-semibold text-[10px] tracking-wider uppercase">Wallpaper</div>
                 <button onClick={() => window.dispatchEvent(new Event('next-wallpaper'))} className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center">
-                  <span>Next Wallpaper</span><span className="opacity-60 text-[10px] truncate max-w-24">{WALLPAPERS[(desktopWpIdx + 1) % WALLPAPERS.length].name}</span>
+                  <span>Next Background</span><span className="opacity-60 text-[10px] truncate max-w-24 text-right">{WALLPAPERS[(desktopWpIdx + 1) % WALLPAPERS.length].name}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -810,31 +763,34 @@ export default function Hero() {
                 >
                   Change Wallpaper...
                 </button>
+                <div className="h-px bg-os-border my-1"></div>
+                <button className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white" onClick={() => launchApp('terminal')}>Open Terminal</button>
+                <button className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white" onClick={() => window.location.reload()}>Refresh Workspace</button>
               </>
             )}
           </div>
         )}
       </div>
 
-      {/* 2. SLEEP OVERLAY */}
+      {/* 2. SLEEP SCREEN OVERLAY */}
       {isAsleep && (
         <div
-          className="fixed inset-0 z-[99999] bg-black cursor-default flex items-center justify-center"
+          className="fixed inset-0 z-[99999] bg-black cursor-default"
           onMouseMove={() => setIsAsleep(false)}
         />
       )}
 
-      {/* 3. SHUTTING DOWN */}
+      {/* 3. SHUTTING DOWN ANIMATION */}
       {isShuttingDown && (
-        <div className="fixed inset-0 z-[99999] bg-black flex flex-col items-center justify-center">
+        <div className="fixed inset-0 z-[99999] bg-black flex flex-col items-center justify-center transition-opacity duration-500">
           <Loader2 className="animate-spin text-zinc-500 mb-6" size={40} />
           <p className="text-zinc-400 font-medium tracking-widest uppercase text-xs animate-pulse">Shutting Down...</p>
         </div>
       )}
 
-      {/* 4. POWER OFF */}
+      {/* 4. POWER OFF SCREEN */}
       {isPoweredOff && (
-        <div className="fixed inset-0 z-[99999] bg-black flex items-center justify-center">
+        <div className="fixed inset-0 z-[99999] bg-black flex items-center justify-center transition-opacity duration-1000">
           <button onClick={handlePowerOn} className="text-white/25 hover:text-white/90 transition-all flex flex-col items-center gap-4">
             <Power size={48} />
             <span className="text-xs font-medium tracking-widest uppercase animate-pulse">Power On</span>
@@ -842,7 +798,7 @@ export default function Hero() {
         </div>
       )}
 
-      {/* 5. BOOT SCREEN */}
+      {/* 5. INITIAL BOOT SCREEN */}
       {bootStage === 'loading' && (
         <div className="fixed inset-0 z-[99999] bg-black flex flex-col items-center justify-center">
           <Command size={56} className="text-zinc-100 mb-12 drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]" strokeWidth={1.5} />
@@ -852,50 +808,18 @@ export default function Hero() {
         </div>
       )}
 
-      {/* 6. LOCK SCREEN + AMBIENT SCREENSAVER */}
+      {/* 6. PURE MAC OS SONOMA LOCK SCREEN */}
       <div
         className={`fixed inset-0 z-[99998] flex flex-col items-center transition-all duration-1000 ease-in-out ${
           bootStage === 'login' ? 'opacity-100 pointer-events-auto scale-100' : 'opacity-0 pointer-events-none scale-105'
         }`}
-        onClick={() => {
-          if (isScreensaverActive) {
-            setIsScreensaverActive(false);
-            return;
-          }
-          if (bootStage === 'login' && !showPasswordPrompt && !isAsleep && !isShuttingDown && !isPoweredOff) {
-            setShowPasswordPrompt(true);
-          }
-        }}
+        onClick={() => { if (bootStage === 'login' && !showPasswordPrompt && !isAsleep && !isShuttingDown && !isPoweredOff) setShowPasswordPrompt(true); }}
       >
         <WallpaperLayer activeIdx={lockWpIdx} />
 
-        {/* Ambient Screensaver Layer */}
-        <div
-          className={`absolute inset-0 z-30 flex flex-col items-center justify-center transition-opacity duration-1000 pointer-events-none ${
-            isScreensaverActive ? 'opacity-100' : 'opacity-0'
-          }`}
-          style={{
-            background:
-              'radial-gradient(circle at 20% 25%, rgba(16,185,129,0.28), transparent 45%), radial-gradient(circle at 80% 30%, rgba(56,189,248,0.28), transparent 48%), radial-gradient(circle at 50% 80%, rgba(168,85,247,0.3), transparent 52%), #05070e',
-          }}
-        >
-          <div className="text-center px-6">
-            <div className="text-sm sm:text-base font-medium tracking-[0.25em] uppercase text-white/60 mb-3">
-              {dateString}
-            </div>
-            <div className="text-[76px] sm:text-[118px] leading-none font-bold tracking-tighter text-white/95 drop-shadow-[0_10px_40px_rgba(0,0,0,0.6)]">
-              {timeString}
-              <span className="text-2xl sm:text-3xl font-light text-white/50 ml-2">{secondsString}</span>
-            </div>
-            <div className="mt-8 text-xs text-white/50 tracking-widest uppercase animate-pulse">
-              Ambient Screensaver • Move mouse or press any key to wake
-            </div>
-          </div>
-        </div>
-
         <div className={`absolute inset-0 transition-all duration-700 ease-in-out z-10 ${showPasswordPrompt ? 'backdrop-blur-3xl bg-black/40' : 'backdrop-blur-none bg-black/15'}`}></div>
 
-        <div className={`z-20 mt-16 sm:mt-24 flex flex-col items-center transition-all duration-700 ease-in-out ${showPasswordPrompt || isScreensaverActive ? 'scale-75 -translate-y-12 opacity-0' : 'scale-100 translate-y-0 opacity-100'}`}>
+        <div className={`z-20 mt-16 sm:mt-24 flex flex-col items-center transition-all duration-700 ease-in-out ${showPasswordPrompt ? 'scale-75 -translate-y-12 opacity-0' : 'scale-100 translate-y-0 opacity-100'}`}>
           <div className="text-lg sm:text-2xl text-white font-medium drop-shadow-md select-none">{dateString}</div>
           <div className="text-[70px] sm:text-[100px] leading-none font-bold text-white tracking-tighter drop-shadow-xl select-none mt-2">{timeString}</div>
         </div>
@@ -925,7 +849,7 @@ export default function Hero() {
           <div className="text-[10px] text-white/60 mt-2.5 font-medium text-center">Guest session — press Enter or click arrow</div>
         </div>
 
-        <div className={`absolute bottom-8 right-8 sm:bottom-12 sm:right-12 z-20 flex flex-col sm:flex-row items-end sm:items-center gap-4 transition-all duration-500 ${showPasswordPrompt || isScreensaverActive ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
+        <div className={`absolute bottom-8 right-8 sm:bottom-12 sm:right-12 z-30 flex flex-col sm:flex-row items-end sm:items-center gap-4 transition-all duration-500 ${showPasswordPrompt ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'}`}>
           <div className="flex items-center gap-3 text-white/90 bg-black/25 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 shadow-lg">
             {isOnline ? <Wifi size={16} /> : <WifiOff size={16} className="opacity-50" />}
             <div className="flex items-center gap-1.5">
@@ -935,7 +859,7 @@ export default function Hero() {
           </div>
 
           <div className="flex items-center gap-2 bg-black/25 backdrop-blur-md p-1.5 rounded-full border border-white/10 shadow-lg">
-            <button onClick={(e) => { e.stopPropagation(); setLockWpIdx((lockWpIdx + 1) % WALLPAPERS.length); }} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 text-white transition-colors" title="Change Lockscreen Wallpaper">
+            <button onClick={(e) => { e.stopPropagation(); setLockWpIdx((p) => (p + 1) % WALLPAPERS.length); }} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 text-white transition-colors" title="Change Lockscreen Wallpaper">
               <ImageIcon size={14} />
             </button>
             <button onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new Event('system-sleep')); }} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/20 text-white transition-colors" title="Sleep">
@@ -950,7 +874,7 @@ export default function Hero() {
           </div>
         </div>
 
-        {!showPasswordPrompt && !isScreensaverActive && (
+        {!showPasswordPrompt && (
           <div className="absolute bottom-12 z-20 text-[10px] sm:text-xs font-medium text-white/80 tracking-wide animate-pulse cursor-default select-none">
             Click or press any key to unlock
           </div>

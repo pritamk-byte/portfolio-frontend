@@ -1,20 +1,42 @@
 'use client';
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { Search, Command, Image as ImageIcon, Moon, Layers, Camera, ShoppingBag, Calculator } from 'lucide-react';
-import { useOS } from '@/context/OSContext';
-import { APP_REGISTRY } from '@/lib/appRegistry';
-import { PORTFOLIO_PROJECTS, VIRTUAL_FILES } from '@/lib/portfolioData';
+import { useState, useEffect, useRef } from 'react';
+import {
+  Search, Command, TerminalSquare, User, Globe, Users, FileText, Mail,
+  GitBranch, Code2, Calculator, SquarePen, Activity, Settings, LayoutGrid,
+  Rocket, Compass, Palette, Camera, CloudSun, Music, Gamepad2, Crosshair,
+  FileCode, Trash2, Image as ImageIcon, Moon
+} from 'lucide-react';
+
+const searchData = [
+  { id: 'launchpad', name: 'Launchpad', type: 'System', icon: Rocket },
+  { id: 'finder', name: 'Finder', type: 'System', icon: LayoutGrid },
+  { id: 'vscode', name: 'VS Code', type: 'Developer', icon: Code2 },
+  { id: 'terminal', name: 'Terminal', type: 'Developer', icon: TerminalSquare },
+  { id: 'notes', name: 'Notes', type: 'Productivity', icon: SquarePen },
+  { id: 'calc', name: 'Calculator', type: 'Utility', icon: Calculator },
+  { id: 'activity', name: 'Activity Monitor', type: 'System', icon: Activity },
+  { id: 'settings', name: 'System Settings', type: 'Preferences', icon: Settings },
+  { id: 'profile', name: 'System Profile', type: 'Portfolio', icon: User },
+  { id: 'alumni', name: 'ConnectAlumni', type: 'Project', icon: Users },
+  { id: 'esp', name: 'ESP Platform', type: 'Project', icon: Globe },
+  { id: 'resume', name: 'Resume.pdf', type: 'Document', icon: FileText },
+  { id: 'guide', name: 'commands.txt', type: 'Documentation', icon: FileCode },
+  { id: 'contact', name: 'Mail Client', type: 'Communication', icon: Mail },
+  { id: 'network', name: 'Network & Links', type: 'Portfolio', icon: Users },
+  { id: 'browser', name: 'WebSphere Browser', type: 'Internet', icon: Compass },
+  { id: 'paint', name: 'Studio (Paint)', type: 'Creative', icon: Palette },
+  { id: 'player', name: 'VibeTunes', type: 'Media', icon: Music },
+  { id: 'lens', name: 'Lens Camera', type: 'Media', icon: Camera },
+  { id: 'weather', name: 'Forecast', type: 'Weather', icon: CloudSun },
+  { id: 'snake', name: 'Data Worm', type: 'Game', icon: Gamepad2 },
+  { id: 'minesweeper', name: 'Cyber Sweeper', type: 'Game', icon: Crosshair },
+  { id: 'trash', name: 'Recycle Bin', type: 'System', icon: Trash2 },
+  { id: 'github', name: 'GitHub Profile', type: 'Web Link', icon: GitBranch },
+  { id: 'action:wallpaper', name: 'Switch Wallpaper', type: 'Quick Action', icon: ImageIcon },
+  { id: 'action:theme', name: 'Toggle Dark / Light / Midnight Theme', type: 'Quick Action', icon: Moon },
+];
 
 export default function Spotlight() {
-  const {
-    installedApps,
-    isAppInstalled,
-    themeMode,
-    setThemeMode,
-    setMissionControlOpen,
-    triggerScreenshot,
-  } = useOS();
-
   const [isOpen, setIsOpen] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [query, setQuery] = useState('');
@@ -33,7 +55,9 @@ export default function Spotlight() {
       setIsUnlocked(false);
       setIsOpen(false);
     };
-    const handleOpenSpotlight = () => setIsOpen((prev) => !prev);
+    const handleOpenSpotlight = () => {
+      setIsOpen((prev) => !prev);
+    };
 
     window.addEventListener('system-unlock', handleUnlock);
     window.addEventListener('system-lock-triggered', handleLock);
@@ -56,6 +80,7 @@ export default function Spotlight() {
         setIsOpen(false);
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isUnlocked]);
@@ -68,89 +93,11 @@ export default function Spotlight() {
     }
   }, [isOpen]);
 
-  // Inline quick math evaluator for Spotlight (e.g. "12 * 8")
-  const mathEval = useMemo(() => {
-    const trimmed = query.trim();
-    if (!/^[0-9+\-*/().\s%]+$/.test(trimmed) || !/[+\-*/%]/.test(trimmed)) return null;
-    try {
-      const val = new Function(`"use strict"; return (${trimmed});`)();
-      if (typeof val === 'number' && Number.isFinite(val)) return String(val);
-    } catch { /* ignore */ }
-    return null;
-  }, [query]);
-
-  const searchItems = useMemo(() => {
-    const appEntries = installedApps.map((a) => ({
-      id: a.id,
-      name: a.label,
-      type: a.category,
-      icon: a.icon,
-    }));
-
-    const uninstalledEntries = APP_REGISTRY.filter((a) => !a.isCore && !isAppInstalled(a.id)).map((a) => ({
-      id: `install:${a.id}`,
-      name: `Get ${a.label} (App Store)`,
-      type: 'App Store',
-      icon: ShoppingBag,
-    }));
-
-    const projectEntries = PORTFOLIO_PROJECTS.map((p) => ({
-      id: `url:${p.url}`,
-      name: `${p.name} — Live Project`,
-      type: 'Portfolio',
-      icon: Layers,
-    }));
-
-    const fileEntries = VIRTUAL_FILES.map((f) => ({
-      id: 'vscode',
-      name: `${f.name} (${f.lang})`,
-      type: 'Workspace File',
-      icon: APP_REGISTRY.find((a) => a.id === 'vscode')!.icon,
-    }));
-
-    const actionEntries = [
-      { id: 'action:wallpaper', name: 'Switch Desktop Wallpaper', type: 'Quick Action', icon: ImageIcon },
-      { id: 'action:theme', name: 'Toggle Dark / Light / Midnight Theme', type: 'Quick Action', icon: Moon },
-      { id: 'action:mission', name: 'Open Mission Control', type: 'Quick Action', icon: Layers },
-      { id: 'action:screenshot', name: 'Take Screen Snapshot', type: 'Quick Action', icon: Camera },
-    ];
-
-    return [...appEntries, ...actionEntries, ...projectEntries, ...fileEntries, ...uninstalledEntries];
-  }, [installedApps, isAppInstalled]);
-
-  const filteredResults = useMemo(() => {
-    const q = query.toLowerCase();
-    const list = searchItems.filter(
-      (item) => item.name.toLowerCase().includes(q) || item.type.toLowerCase().includes(q)
-    );
-    if (mathEval !== null) {
-      return [{ id: `math:${mathEval}`, name: `= ${mathEval}`, type: 'Calculator', icon: Calculator }, ...list];
-    }
-    return list;
-  }, [searchItems, query, mathEval]);
-
-  const launchApp = (itemId: string) => {
-    if (itemId.startsWith('math:')) {
-      navigator.clipboard?.writeText(itemId.slice(5)).catch(() => {});
-    } else if (itemId.startsWith('url:')) {
-      window.open(itemId.slice(4), '_blank');
-    } else if (itemId.startsWith('install:')) {
-      window.dispatchEvent(new CustomEvent('launch-app', { detail: 'appstore' }));
-    } else if (itemId === 'action:wallpaper') {
-      window.dispatchEvent(new Event('next-wallpaper'));
-    } else if (itemId === 'action:theme') {
-      const modes: ('Dark' | 'Light' | 'Midnight')[] = ['Dark', 'Light', 'Midnight'];
-      const next = modes[(modes.indexOf(themeMode) + 1) % modes.length];
-      setThemeMode(next);
-    } else if (itemId === 'action:mission') {
-      setMissionControlOpen(true);
-    } else if (itemId === 'action:screenshot') {
-      triggerScreenshot();
-    } else {
-      window.dispatchEvent(new CustomEvent('launch-app', { detail: itemId }));
-    }
-    setIsOpen(false);
-  };
+  const filteredResults = searchData.filter(
+    (item) =>
+      item.name.toLowerCase().includes(query.toLowerCase()) ||
+      item.type.toLowerCase().includes(query.toLowerCase())
+  );
 
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -163,30 +110,51 @@ export default function Spotlight() {
     }
     if (e.key === 'Enter' && filteredResults.length > 0) {
       e.preventDefault();
-      launchApp(filteredResults[selectedIndex]?.id || filteredResults[0].id);
+      launchApp(filteredResults[selectedIndex].id);
     }
+  };
+
+  const launchApp = (appId: string) => {
+    if (appId === 'github') {
+      window.open('https://github.com/pritamk-byte', '_blank');
+    } else if (appId === 'action:wallpaper') {
+      window.dispatchEvent(new Event('next-wallpaper'));
+    } else if (appId === 'action:theme') {
+      const modes: ('Dark' | 'Light' | 'Midnight')[] = ['Dark', 'Light', 'Midnight'];
+      const curr = (localStorage.getItem('pritam_os_theme') as 'Dark' | 'Light' | 'Midnight') || 'Dark';
+      const next = modes[(modes.indexOf(curr) + 1) % modes.length];
+      localStorage.setItem('pritam_os_theme', next);
+      document.documentElement.setAttribute('data-theme', next.toLowerCase());
+      window.dispatchEvent(new CustomEvent('theme-change', { detail: next }));
+    } else {
+      window.dispatchEvent(new CustomEvent('launch-app', { detail: appId }));
+    }
+    setIsOpen(false);
   };
 
   if (!isOpen || !isUnlocked) return null;
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-[18vh] px-4">
-      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm transition-opacity" onClick={() => setIsOpen(false)} />
+      <div
+        className="absolute inset-0 bg-black/45 backdrop-blur-sm transition-opacity"
+        onClick={() => setIsOpen(false)}
+      ></div>
 
-      <div className="relative w-full max-w-[650px] glass-panel border border-os-border rounded-2xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col animate-[fadeIn_0.15s_ease-out]">
+      <div className="relative w-full max-w-[650px] bg-os-window/95 backdrop-blur-3xl border border-os-border rounded-2xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col animate-[fadeIn_0.15s_ease-out]">
         <div className="flex items-center px-4 h-14 border-b border-os-border">
           <Search size={20} className="opacity-60 mr-3" strokeWidth={1.75} />
           <input
             ref={inputRef}
             type="text"
-            placeholder="Spotlight Search — apps, projects, files, or math (e.g. 24*7)..."
+            placeholder="Spotlight Search — apps, projects, actions..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
             onKeyDown={handleInputKeyDown}
-            className="flex-1 bg-transparent text-base sm:text-lg text-os-text placeholder:text-os-muted outline-none font-light"
+            className="flex-1 bg-transparent text-lg text-os-text placeholder:text-os-muted outline-none font-light"
           />
           <div className="flex items-center gap-1 text-[10px] opacity-60 font-mono bg-os-surface px-2 py-1 rounded">
             <Command size={10} /> <span>K</span>
@@ -195,28 +163,31 @@ export default function Spotlight() {
 
         {filteredResults.length > 0 ? (
           <div className="max-h-[340px] overflow-y-auto py-2 mac-scrollbar">
-            {filteredResults.slice(0, 18).map((item, idx) => {
+            {filteredResults.map((item, idx) => {
               const Icon = item.icon;
               const isSelected = idx === selectedIndex;
+
               return (
                 <div
-                  key={`${item.id}-${idx}`}
+                  key={item.id}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => launchApp(item.id)}
                   className={`flex items-center px-4 py-2 mx-2 rounded-lg cursor-default transition-colors ${
                     isSelected ? 'bg-[#0058d0] text-white' : 'text-os-text hover:bg-white/5'
                   }`}
                 >
-                  <Icon size={17} className={`mr-3 ${isSelected ? 'text-white' : 'opacity-75'}`} />
-                  <span className="flex-1 text-sm truncate">{item.name}</span>
-                  <span className={`text-xs ${isSelected ? 'text-white/80' : 'opacity-50'}`}>{item.type}</span>
+                  <Icon size={17} className={`mr-3 ${isSelected ? 'text-white' : 'opacity-70'}`} />
+                  <span className="flex-1 text-sm">{item.name}</span>
+                  <span className={`text-xs ${isSelected ? 'text-white/80' : 'opacity-50'}`}>
+                    {item.type}
+                  </span>
                 </div>
               );
             })}
           </div>
         ) : (
           <div className="px-4 py-8 text-center opacity-60 text-sm">
-            No results found for &quot;{query}&quot;
+            No results found for "{query}"
           </div>
         )}
       </div>
