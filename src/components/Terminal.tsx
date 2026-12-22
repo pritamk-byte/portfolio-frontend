@@ -1,6 +1,7 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
 import { VIRTUAL_FILES, PORTFOLIO_PROFILE, PORTFOLIO_PROJECTS, PORTFOLIO_SKILLS, safeEvaluateJS } from '@/lib/portfolioData';
+import { APP_REGISTRY } from '@/lib/appRegistry';
 
 interface CommandHistory {
   type: 'input' | 'output' | 'error' | 'game' | 'success' | 'system' | 'orange';
@@ -492,9 +493,17 @@ export default function InteractiveTerminal() {
         weather: 'weather', lens: 'lens', player: 'player',
         snake: 'snake', minesweeper: 'minesweeper',
         launchpad: 'launchpad', github: 'github',
+        appstore: 'appstore', store: 'appstore',
+        chess: 'chess', '2048': 'game2048', game2048: 'game2048',
+        typing: 'typing-check', 'typing-check': 'typing-check',
+        'code-typing': 'code-typing', calendar: 'calendar', clock: 'clock',
+        json: 'json-tool', regex: 'regex-tester', kanban: 'kanban',
       };
 
-      const appId = appMap[target];
+      const regMatch = APP_REGISTRY.find(
+        (a) => a.id === target || a.label.toLowerCase() === target
+      );
+      const appId = appMap[target] || regMatch?.id;
       if (appId) {
         if (appId === 'github') {
           window.open('https://github.com/pritamk-byte', '_blank');

@@ -49,11 +49,13 @@ export default function RecycleBinApp() {
     const updatedRecycled = recycledItems.filter(item => item.id !== id);
     setRecycledItems(updatedRecycled);
     localStorage.setItem('pritam_os_recycled_items', JSON.stringify(updatedRecycled));
+    window.dispatchEvent(new Event('trash-emptied'));
   };
 
   const emptyTrash = () => {
     setRecycledItems([]);
     localStorage.setItem('pritam_os_recycled_items', '[]');
+    window.dispatchEvent(new Event('trash-emptied'));
   };
 
   return (
