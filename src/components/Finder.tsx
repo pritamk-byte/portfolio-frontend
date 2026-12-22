@@ -1,62 +1,57 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Folder, FileText, Terminal, Globe, Users, HardDrive, ChevronLeft, ChevronRight,
-  LayoutGrid, List, Search, Airplay, Cloud, UserCircle, Mail, Code2, Calculator,
-  SquarePen, Activity, Settings, Compass, Palette, Music, Camera, CloudSun,
-  Gamepad2, Crosshair, Rocket
+  LayoutGrid, List, Search, Airplay, Cloud, UserCircle, Mail, Code2, SquarePen, Rocket, Eye
 } from 'lucide-react';
-import { notifyOS } from '@/lib/portfolioData';
-
-const fileSystem: Record<string, any[]> = {
-  Desktop: [
-    { id: 'resume', name: 'Resume.pdf', type: 'file', icon: FileText, color: 'text-yellow-400' },
-    { id: 'terminal', name: 'Terminal.app', type: 'file', icon: Terminal, color: 'text-emerald-400' },
-    { id: 'vscode', name: 'VS_Code.app', type: 'file', icon: Code2, color: 'text-blue-500' },
-    { id: 'notes', name: 'Notes.app', type: 'file', icon: SquarePen, color: 'text-amber-400' },
-    { id: 'projects', name: 'Projects', type: 'folder', icon: Folder, color: 'text-blue-400' },
-  ],
-  Applications: [
-    { id: 'vscode', name: 'VS Code', type: 'file', icon: Code2, color: 'text-blue-500' },
-    { id: 'terminal', name: 'Terminal', type: 'file', icon: Terminal, color: 'text-emerald-400' },
-    { id: 'notes', name: 'Notes', type: 'file', icon: SquarePen, color: 'text-amber-400' },
-    { id: 'calc', name: 'Calculator', type: 'file', icon: Calculator, color: 'text-orange-400' },
-    { id: 'activity', name: 'Activity Monitor', type: 'file', icon: Activity, color: 'text-emerald-400' },
-    { id: 'settings', name: 'System Settings', type: 'file', icon: Settings, color: 'text-zinc-300' },
-    { id: 'browser', name: 'WebSphere', type: 'file', icon: Compass, color: 'text-blue-400' },
-    { id: 'paint', name: 'Studio', type: 'file', icon: Palette, color: 'text-pink-400' },
-    { id: 'player', name: 'VibeTunes', type: 'file', icon: Music, color: 'text-rose-500' },
-    { id: 'lens', name: 'Lens', type: 'file', icon: Camera, color: 'text-zinc-200' },
-    { id: 'weather', name: 'Forecast', type: 'file', icon: CloudSun, color: 'text-blue-400' },
-    { id: 'snake', name: 'Data Worm', type: 'file', icon: Gamepad2, color: 'text-emerald-400' },
-    { id: 'minesweeper', name: 'Cyber Sweeper', type: 'file', icon: Crosshair, color: 'text-red-400' },
-  ],
-  Projects: [
-    { id: 'alumni', name: 'ConnectAlumni.app', type: 'file', icon: Users, color: 'text-orange-400' },
-    { id: 'esp', name: 'ESP_Core.app', type: 'file', icon: Globe, color: 'text-blue-400' },
-    { id: 'Source Code', name: 'Source Code', type: 'folder', icon: Folder, color: 'text-blue-400' },
-  ],
-  'Source Code': [
-    { id: 'vscode', name: 'Open in VS Code', type: 'file', icon: Code2, color: 'text-blue-400' },
-    { id: 'github', name: 'GitHub_Repo.link', type: 'file', icon: FileText, color: 'text-zinc-200' },
-  ],
-  Documents: [
-    { id: 'profile', name: 'System_Profile.app', type: 'file', icon: UserCircle, color: 'text-blue-400' },
-    { id: 'contact', name: 'Secure_Mail.app', type: 'file', icon: Mail, color: 'text-purple-400' },
-    { id: 'guide', name: 'commands.txt', type: 'file', icon: FileText, color: 'text-emerald-400' },
-  ],
-  Downloads: [
-    { id: 'installer', name: 'PritamOS_v2.dmg', type: 'file', icon: HardDrive, color: 'text-zinc-400' }
-  ]
-};
+import { notifyOS, PORTFOLIO_PROJECTS, VIRTUAL_FILES } from '@/lib/portfolioData';
+import { useOS } from '@/context/OSContext';
 
 export default function Finder() {
+  const { installedApps, setQuickLookItem } = useOS();
   const [currentFolder, setCurrentFolder] = useState('Desktop');
   const [history, setHistory] = useState<string[]>(['Desktop']);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const fileSystem: Record<string, any[]> = useMemo(() => ({
+    Desktop: [
+      { id: 'resume', name: 'Resume.pdf', type: 'file', icon: FileText, color: 'text-yellow-400' },
+      { id: 'terminal', name: 'Terminal.app', type: 'file', icon: Terminal, color: 'text-emerald-400' },
+      { id: 'vscode', name: 'VS_Code.app', type: 'file', icon: Code2, color: 'text-blue-500' },
+      { id: 'notes', name: 'Notes.app', type: 'file', icon: SquarePen, color: 'text-amber-400' },
+      { id: 'projects', name: 'Projects', type: 'folder', icon: Folder, color: 'text-blue-400' },
+    ],
+    Applications: installedApps
+      .filter((a) => !a.isOverlay && a.id !== 'github')
+      .map((a) => ({
+        id: a.id,
+        name: a.label,
+        type: 'file',
+        icon: a.icon,
+        color: a.color,
+        desc: a.description,
+      })),
+    Projects: [
+      { id: 'alumni', name: 'ConnectAlumni.app', type: 'file', icon: Users, color: 'text-orange-400' },
+      { id: 'esp', name: 'ESP_Core.app', type: 'file', icon: Globe, color: 'text-blue-400' },
+      { id: 'Source Code', name: 'Source Code', type: 'folder', icon: Folder, color: 'text-blue-400' },
+    ],
+    'Source Code': [
+      { id: 'vscode', name: 'Open in VS Code', type: 'file', icon: Code2, color: 'text-blue-400' },
+      { id: 'github', name: 'GitHub_Repo.link', type: 'file', icon: FileText, color: 'text-zinc-200' },
+    ],
+    Documents: [
+      { id: 'profile', name: 'System_Profile.app', type: 'file', icon: UserCircle, color: 'text-blue-400' },
+      { id: 'contact', name: 'Secure_Mail.app', type: 'file', icon: Mail, color: 'text-purple-400' },
+      { id: 'guide', name: 'commands.txt', type: 'file', icon: FileText, color: 'text-emerald-400' },
+    ],
+    Downloads: [
+      { id: 'installer', name: 'PritamOS_v2.6.dmg', type: 'file', icon: HardDrive, color: 'text-zinc-400' }
+    ]
+  }), [installedApps]);
 
   useEffect(() => {
     const handleNav = (e: Event) => {
@@ -70,7 +65,7 @@ export default function Finder() {
     };
     window.addEventListener('finder-navigate', handleNav);
     return () => window.removeEventListener('finder-navigate', handleNav);
-  }, [historyIndex]);
+  }, [historyIndex, fileSystem]);
 
   const navigateTo = (folder: string) => {
     if (!fileSystem[folder]) return;
@@ -107,11 +102,37 @@ export default function Finder() {
     if (item.id === 'github') {
       window.open('https://github.com/pritamk-byte', '_blank');
     } else if (item.id === 'installer') {
-      notifyOS('Pritam_OS Disk Image', 'PritamOS v2.5 is already mounted and running!', 'success');
-      window.dispatchEvent(new CustomEvent('launch-app', { detail: 'settings' }));
+      notifyOS('Pritam_OS Disk Image', 'PritamOS v2.6 is already mounted and running!', 'success');
+      window.dispatchEvent(new CustomEvent('launch-app', { detail: 'appstore' }));
     } else {
       window.dispatchEvent(new CustomEvent('launch-app', { detail: item.id }));
     }
+  };
+
+  const triggerQuickLook = (item: any) => {
+    if (!item || item.type === 'folder') return;
+    if (item.id === 'resume') {
+      setQuickLookItem({ title: 'Resume.pdf', subtitle: 'Curriculum Vitae', kind: 'pdf', url: '/resume.pdf', appId: 'resume' });
+      return;
+    }
+    const proj = PORTFOLIO_PROJECTS.find((p) => p.id === item.id);
+    if (proj) {
+      setQuickLookItem({
+        title: proj.name,
+        subtitle: proj.architecture,
+        kind: 'project',
+        content: `${proj.summary}\n\nTech: ${proj.tech.join(', ')}`,
+        appId: item.id,
+      });
+      return;
+    }
+    setQuickLookItem({
+      title: item.name,
+      subtitle: 'Quick Look Preview',
+      kind: 'code',
+      content: item.desc || VIRTUAL_FILES[0]?.content || 'Pritam_OS Application',
+      appId: item.id !== 'installer' ? item.id : undefined,
+    });
   };
 
   const handleInteraction = (e: React.MouseEvent, item: any, isDoubleClick: boolean = false) => {
@@ -132,8 +153,20 @@ export default function Finder() {
       )
     : fileSystem[currentFolder] || [];
 
+  const selectedObj = currentFiles.find((f) => f.name === selectedFile);
+
   return (
-    <div className="flex w-full h-full bg-os-window text-os-text select-none font-sans" onClick={() => setSelectedFile(null)}>
+    <div
+      className="flex w-full h-full bg-os-window text-os-text select-none font-sans"
+      onClick={() => setSelectedFile(null)}
+      onKeyDown={(e) => {
+        if (e.key === ' ' && selectedObj) {
+          e.preventDefault();
+          triggerQuickLook(selectedObj);
+        }
+      }}
+      tabIndex={0}
+    >
       {/* SIDEBAR */}
       <div className="w-48 bg-os-panel backdrop-blur-xl border-r border-os-border flex-col shrink-0 hidden sm:flex">
         <div className="px-4 py-2 mt-2 text-[10px] font-bold opacity-50 tracking-wider uppercase">Favorites</div>
@@ -167,7 +200,16 @@ export default function Finder() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {selectedObj && selectedObj.type !== 'folder' && (
+              <button
+                onClick={(e) => { e.stopPropagation(); triggerQuickLook(selectedObj); }}
+                className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-xs flex items-center gap-1"
+                title="Quick Look (Space)"
+              >
+                <Eye size={13} /> <span className="hidden md:inline">Quick Look</span>
+              </button>
+            )}
             <div className="flex bg-os-surface rounded-md border border-os-border overflow-hidden">
               <button onClick={() => setViewMode('grid')} className={`p-1.5 ${viewMode === 'grid' ? 'bg-[#0058d0] text-white' : 'opacity-60 hover:opacity-100'}`}><LayoutGrid size={14} /></button>
               <button onClick={() => setViewMode('list')} className={`p-1.5 ${viewMode === 'list' ? 'bg-[#0058d0] text-white' : 'opacity-60 hover:opacity-100'}`}><List size={14} /></button>
@@ -199,7 +241,7 @@ export default function Finder() {
                     className="flex flex-col items-center gap-1.5 w-24 p-2 rounded-lg cursor-default interactive"
                   >
                     <div className={`w-14 h-14 flex items-center justify-center rounded-xl transition-colors ${isSelected ? 'bg-white/15 ring-1 ring-white/25' : 'hover:bg-white/5'}`}>
-                      <Icon size={36} className={item.color} strokeWidth={1.5} />
+                      <Icon size={34} className={item.color} strokeWidth={1.5} />
                     </div>
                     <span className={`text-[11px] text-center leading-tight px-1.5 py-0.5 rounded ${isSelected ? 'bg-blue-600 text-white' : 'text-os-text'}`}>
                       {item.name}
