@@ -43,6 +43,8 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
 
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(0);
+  const scoreRef = useRef(0);
+  const highScoreRef = useRef(0);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [isPaused, setIsPaused] = useState(true);
@@ -53,7 +55,10 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     const saved = localStorage.getItem(HIGH_SCORE_KEY);
     if (saved) {
       const parsed = parseInt(saved);
-      if (!isNaN(parsed)) setHighScore(parsed);
+      if (!isNaN(parsed)) {
+        highScoreRef.current = parsed;
+        setHighScore(parsed);
+      }
     }
   }, []);
 
@@ -129,6 +134,8 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
   }, []);
 
   useEffect(() => {
+    drawCanvas();
+    if (isPaused || gameOver) return;
     let rafId: number;
     const render = () => {
       drawCanvas();
@@ -136,7 +143,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     };
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [drawCanvas]);
+  }, [drawCanvas, isPaused, gameOver]);
 
   const resetGame = useCallback(() => {
     snakeRef.current = [...INITIAL_SNAKE];
@@ -144,6 +151,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     nextDirectionRef.current = INITIAL_DIRECTION;
     foodRef.current = generateSafeFood(INITIAL_SNAKE);
     particlesRef.current = [];
+    scoreRef.current = 0;
     setScore(0);
     setIsNewRecord(false);
     setGameOver(false);
@@ -219,15 +227,15 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
           });
         }
         foodRef.current = generateSafeFood(nextSnake);
-        setScore((s) => {
-          const ns = s + 10;
-          if (ns > highScore) {
-            setHighScore(ns);
-            setIsNewRecord(true);
-            localStorage.setItem(HIGH_SCORE_KEY, String(ns));
-          }
-          return ns;
-        });
+        const ns = scoreRef.current + 10;
+        scoreRef.current = ns;
+        setScore(ns);
+        if (ns > highScoreRef.current) {
+          highScoreRef.current = ns;
+          setHighScore(ns);
+          setIsNewRecord(true);
+          localStorage.setItem(HIGH_SCORE_KEY, String(ns));
+        }
       } else {
         nextSnake.pop();
       }
@@ -235,7 +243,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     }, SPEED_MS[speed]);
 
     return () => clearInterval(tick);
-  }, [isPaused, gameOver, speed, wrapWalls, highScore]);
+  }, [isPaused, gameOver, speed, wrapWalls]);
 
   return (
     <div className="w-full h-full flex flex-col items-center justify-center bg-[#0d1016] text-zinc-100 p-4 select-none overflow-hidden">

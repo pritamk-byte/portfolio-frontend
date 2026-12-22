@@ -154,11 +154,20 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const playTrack = useCallback((track: MusicTrack) => {
     setCurrentTrack(track);
     setProgress(0);
+    setDuration(0);
     setIsPlaying(true);
-    setTimeout(() => {
-      audioRef.current?.play().catch(() => {});
-    }, 30);
   }, []);
+
+  useEffect(() => {
+    if (!audioRef.current) return;
+    if (isPlaying) {
+      audioRef.current.play().catch(() => {
+        setIsPlaying(false);
+      });
+    } else {
+      audioRef.current.pause();
+    }
+  }, [currentTrack.src, isPlaying]);
 
   const togglePlay = useCallback(() => {
     if (!audioRef.current) return;
@@ -260,8 +269,9 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         ref={audioRef}
         src={currentTrack.src}
         onTimeUpdate={() => audioRef.current && setProgress(audioRef.current.currentTime)}
-        onLoadedMetadata={() => audioRef.current && setDuration(audioRef.current.duration)}
+        onLoadedMetadata={() => audioRef.current && setDuration(audioRef.current.duration || 0)}
         onEnded={nextTrack}
+        onError={() => setIsPlaying(false)}
       />
       {children}
     </MusicContext.Provider>

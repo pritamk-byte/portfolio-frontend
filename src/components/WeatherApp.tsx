@@ -38,28 +38,30 @@ export default function WeatherApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
+    const API_KEY = process.env.NEXT_PUBLIC_WEATHER_API_KEY;
+    if (!API_KEY) {
+      setIsLoading(false);
+      return;
+    }
+
     const fetchWeather = async (lat: number, lon: number) => {
       try {
-        const API_KEY = process.env.NEXT_PUBLIC_WEATHER_API_KEY;
-        if (!API_KEY) throw new Error("No API Key configured.");
-
-        // Fetch Current Weather
         const currRes = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=imperial`);
-        const currData = await currRes.json();
-
-        // Fetch 5 Day / 3 Hour Forecast
         const forecastRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=imperial`);
-        const forecastData = await forecastRes.json();
+        if (!currRes.ok || !forecastRes.ok) throw new Error('Weather API unavailable');
 
-        // Parse Hourly (Next 5 intervals)
+        const currData = await currRes.json();
+        const forecastData = await forecastRes.json();
+        if (!isMounted || !currData?.main || !Array.isArray(forecastData?.list)) return;
+
         const hourly = forecastData.list.slice(0, 5).map((item: any) => ({
           time: new Date(item.dt * 1000).toLocaleTimeString([], { hour: 'numeric' }),
           temp: Math.round(item.main.temp),
           icon: item.weather[0].icon
         }));
-        hourly[0].time = 'Now';
+        if (hourly[0]) hourly[0].time = 'Now';
 
-        // Parse Daily (Find min/max per day)
         const dailyMap = new Map();
         forecastData.list.forEach((item: any) => {
           const date = new Date(item.dt * 1000).toLocaleDateString([], { weekday: 'short' });
@@ -70,11 +72,11 @@ export default function WeatherApp() {
             existing.max = Math.max(existing.max, item.main.temp);
           }
         });
-        
+
         const daily = Array.from(dailyMap, ([day, data]) => ({
           day, min: Math.round(data.min), max: Math.round(data.max), icon: data.icon
         })).slice(0, 7);
-        daily[0].day = 'Today';
+        if (daily[0]) daily[0].day = 'Today';
 
         setWeather({
           city: currData.name,
@@ -87,27 +89,28 @@ export default function WeatherApp() {
           hourly,
           daily
         });
-      } catch (err) {
-        console.warn("Failed to fetch live weather, using fallback data.");
-        setErrorMsg("Using offline preview data.");
+      } catch {
+        if (isMounted) setErrorMsg("Using offline preview data.");
       } finally {
-        setIsLoading(false);
+        if (isMounted) setIsLoading(false);
       }
     };
 
-    // Request User Location
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (position) => fetchWeather(position.coords.latitude, position.coords.longitude),
         () => {
-          console.warn("Location denied, using fallback data.");
-          setIsLoading(false);
+          if (isMounted) setIsLoading(false);
         },
         { timeout: 5000 }
       );
     } else {
       setIsLoading(false);
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const CurrentIconData = getWeatherIcon(weather.hourly[0]?.icon || '02d');

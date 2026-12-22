@@ -191,7 +191,7 @@ export default function CodeTypingGame() {
       </div>
 
       <div className="relative flex-1 bg-[#161922] border border-white/10 rounded-2xl p-5 font-mono text-sm leading-relaxed overflow-y-auto mac-scrollbar">
-        <div className="text-[11px] text-zinc-500 mb-3 flex items-center justify-between">
+        <div className="relative z-10 text-[11px] text-zinc-500 mb-3 flex items-center justify-between">
           <span>{snippet.lang} — {snippet.title} (Click &amp; start typing; Tab inserts 4 spaces)</span>
           <button onClick={(e) => { e.stopPropagation(); resetTest(); }} className="flex items-center gap-1 text-cyan-400 hover:underline">
             <RotateCcw size={12} /> Restart

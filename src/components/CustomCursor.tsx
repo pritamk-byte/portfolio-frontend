@@ -9,8 +9,16 @@ export default function CustomCursor() {
   useEffect(() => {
     document.body.style.cursor = 'none';
     let isNative = false;
+    let hasMoved = false;
 
     const onMouseMove = (e: MouseEvent) => {
+      if (!hasMoved) {
+        hasMoved = true;
+        if (!isNative) {
+          if (cursorDotRef.current) cursorDotRef.current.style.opacity = '1';
+          if (cursorRingRef.current) cursorRingRef.current.style.opacity = '1';
+        }
+      }
       if (cursorDotRef.current) {
         cursorDotRef.current.style.left = `${e.clientX}px`;
         cursorDotRef.current.style.top = `${e.clientY}px`;
@@ -20,7 +28,7 @@ export default function CustomCursor() {
         gsap.to(cursorRingRef.current, {
           x: e.clientX,
           y: e.clientY,
-          duration: 0.1, // Snappier follow speed like Apple
+          duration: 0.1,
           ease: "power2.out"
         });
       }
@@ -77,27 +85,23 @@ export default function CustomCursor() {
 
     // EVENT DELEGATION: Intelligently detects what is under the mouse
     const handleMouseOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      
-      // 1. Check if hovering over an iframe (your tabs/apps) or inputs
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+
       if (
-        target.tagName?.toLowerCase() === 'iframe' || 
-        target.tagName?.toLowerCase() === 'input' || 
-        target.tagName?.toLowerCase() === 'textarea' || 
+        target.closest('iframe, input, textarea, select, [contenteditable="true"], .monaco-editor') ||
         target.classList?.contains('cursor-se-resize')
       ) {
         showNativeCursor();
         return;
       }
 
-      // 2. Check if hovering over interactive buttons/links
       if (target.closest('button, a, .interactive')) {
         hideNativeCursor();
         addHoverState();
         return;
       }
 
-      // 3. Default state (Empty Desktop / HUD Background)
       hideNativeCursor();
       removeHoverState();
     };
@@ -116,10 +120,12 @@ export default function CustomCursor() {
     <>
       <div 
         ref={cursorDotRef} 
+        style={{ opacity: 0 }}
         className="fixed top-0 left-0 w-[4px] h-[4px] bg-white rounded-full pointer-events-none z-[999999] -translate-x-1/2 -translate-y-1/2 hidden md:block"
       />
       <div 
         ref={cursorRingRef} 
+        style={{ opacity: 0 }}
         className="fixed top-0 left-0 w-[24px] h-[24px] border border-zinc-500 rounded-full pointer-events-none z-[999998] -translate-x-1/2 -translate-y-1/2 hidden md:block"
       />
     </>

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Camera, Download, X } from 'lucide-react';
 import { useOS } from '@/context/OSContext';
 import { getAppById } from '@/lib/appRegistry';
@@ -10,10 +10,21 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
   const [shotPreviewUrl, setShotPreviewUrl] = useState<string | null>(null);
   const [shotFlash, setShotFlash] = useState(false);
 
+  const lastHandledSeqRef = useRef(0);
+  const activeAppRef = useRef(activeApp);
+  const openAppsRef = useRef(openApps);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    activeAppRef.current = activeApp;
+    openAppsRef.current = openApps;
+  }, [activeApp, openApps]);
+
   useEffect(() => {
     if (!isUnlocked) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === '5') {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === '5' || e.key === '%' || e.code === 'Digit5')) {
         e.preventDefault();
         triggerScreenshot();
       }
@@ -28,9 +39,26 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
   }, [isUnlocked, triggerScreenshot]);
 
   useEffect(() => {
-    if (screenshotTriggerSeq === 0 || !isUnlocked) return;
+    if (!isUnlocked) {
+      lastHandledSeqRef.current = screenshotTriggerSeq;
+      setShotFlash(false);
+      setShotPreviewUrl(null);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+      return;
+    }
+
+    if (screenshotTriggerSeq === 0 || screenshotTriggerSeq === lastHandledSeqRef.current) return;
+    lastHandledSeqRef.current = screenshotTriggerSeq;
+
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+
     setShotFlash(true);
-    setTimeout(() => setShotFlash(false), 160);
+    flashTimerRef.current = setTimeout(() => setShotFlash(false), 160);
+
+    const currActive = activeAppRef.current;
+    const currOpen = openAppsRef.current;
 
     const canvas = document.createElement('canvas');
     canvas.width = 1280;
@@ -48,9 +76,9 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
       ctx.fillRect(0, 0, 1280, 36);
       ctx.fillStyle = '#34d399';
       ctx.font = 'bold 16px sans-serif';
-      const activeLabel = activeApp ? getAppById(activeApp)?.label || 'Pritam_OS' : 'Pritam_OS';
+      const activeLabel = currActive ? getAppById(currActive)?.label || 'Pritam_OS' : 'Pritam_OS';
       ctx.fillText(`⌘  ${activeLabel}`, 20, 24);
-      ctx.fillStyle = '#e4e4e7';
+      ctx.fillStyle = '#e4e4f7';
       ctx.fillText(new Date().toLocaleTimeString(), 1140, 24);
 
       ctx.fillStyle = '#161618';
@@ -71,7 +99,7 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
       ctx.fillStyle = '#a1a1aa';
       ctx.font = '18px sans-serif';
       ctx.fillText(
-        `Open Windows (${openApps.length}): ${openApps.map((id) => getAppById(id)?.label || id).join(', ') || 'Desktop'}`,
+        `Open Windows (${currOpen.length}): ${currOpen.map((id) => getAppById(id)?.label || id).join(', ') || 'Desktop'}`,
         180,
         240
       );
@@ -79,8 +107,21 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
       ctx.fillText(`Captured: ${new Date().toLocaleString()}`, 180, 320);
 
       setShotPreviewUrl(canvas.toDataURL('image/png'));
+      previewTimerRef.current = setTimeout(() => setShotPreviewUrl(null), 6500);
     }
-  }, [screenshotTriggerSeq, isUnlocked, activeApp, openApps]);
+  }, [screenshotTriggerSeq, isUnlocked]);
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    };
+  }, []);
+
+  const dismissPreview = () => {
+    if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    setShotPreviewUrl(null);
+  };
 
   if (!isUnlocked) return null;
 
@@ -92,7 +133,7 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
         <div className="fixed bottom-24 right-5 z-[9995] w-64 bg-os-window/95 backdrop-blur-2xl rounded-2xl p-3 shadow-2xl border border-os-border animate-[fadeIn_0.2s_ease-out]">
           <div className="flex items-center justify-between text-[11px] font-semibold text-os-text mb-2">
             <span className="flex items-center gap-1.5"><Camera size={12} className="text-sky-400" /> Screenshot Saved</span>
-            <button onClick={() => setShotPreviewUrl(null)} className="text-os-muted hover:text-os-text"><X size={13} /></button>
+            <button onClick={dismissPreview} className="text-os-muted hover:text-os-text"><X size={13} /></button>
           </div>
           <img src={shotPreviewUrl} alt="Screenshot preview" className="w-full rounded-lg border border-os-border mb-2" />
           <div className="flex gap-2">
@@ -104,7 +145,7 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
             >
               <Download size={12} /> Save PNG
             </a>
-            <button onClick={() => setShotPreviewUrl(null)} className="px-3 py-1.5 rounded-lg bg-white/10 text-os-text text-[11px]">
+            <button onClick={dismissPreview} className="px-3 py-1.5 rounded-lg bg-white/10 text-os-text text-[11px]">
               Dismiss
             </button>
           </div>

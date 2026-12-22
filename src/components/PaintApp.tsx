@@ -18,27 +18,44 @@ export default function PaintApp() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const parent = canvas.parentElement;
+    if (!parent) return;
 
-    // Get the actual display size of the element
-    const rect = canvas.getBoundingClientRect();
-    
-    // Set internal canvas resolution to match its actual layout size
-    canvas.width = rect.width;
-    canvas.height = rect.height;
+    const setupSize = () => {
+      const rect = parent.getBoundingClientRect();
+      const targetW = Math.max(1, Math.floor(rect.width));
+      const targetH = Math.max(1, Math.floor(rect.height));
+      if (canvas.width === targetW && canvas.height === targetH && contextRef.current) return;
 
-    const context = canvas.getContext('2d');
-    if (!context) return;
+      let prevBitmap: HTMLCanvasElement | null = null;
+      if (canvas.width > 0 && canvas.height > 0 && contextRef.current) {
+        prevBitmap = document.createElement('canvas');
+        prevBitmap.width = canvas.width;
+        prevBitmap.height = canvas.height;
+        prevBitmap.getContext('2d')?.drawImage(canvas, 0, 0);
+      }
 
-    // Premium anti-aliasing configurations
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.strokeStyle = color;
-    context.lineWidth = brushSize;
-    contextRef.current = context;
+      canvas.width = targetW;
+      canvas.height = targetH;
 
-    // Fill background with native dark canvas tone
-    context.fillStyle = '#141414';
-    context.fillRect(0, 0, canvas.width, canvas.height);
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.fillStyle = '#141414';
+      context.fillRect(0, 0, targetW, targetH);
+      if (prevBitmap) context.drawImage(prevBitmap, 0, 0);
+
+      context.lineCap = 'round';
+      context.lineJoin = 'round';
+      context.strokeStyle = tool === 'eraser' ? '#141414' : color;
+      context.lineWidth = brushSize;
+      contextRef.current = context;
+    };
+
+    setupSize();
+    const observer = new ResizeObserver(setupSize);
+    observer.observe(parent);
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Track state adjustments dynamically
@@ -202,7 +219,7 @@ export default function PaintApp() {
           onTouchStart={startDrawing}
           onTouchMove={draw}
           onTouchEnd={stopDrawing}
-          className="w-full h-full block cursor-crosshair"
+          className="w-full h-full block cursor-crosshair touch-none"
         />
       </div>
     </div>

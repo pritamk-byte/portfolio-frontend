@@ -43,6 +43,8 @@ interface OsNotification {
   variant: 'info' | 'success' | 'warning';
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+
 const playSystemSound = (type: 'pop' | 'click') => {
   if (typeof window === 'undefined') return;
   if (localStorage.getItem('pritam_os_sounds') === 'false') return;
@@ -51,8 +53,14 @@ const playSystemSound = (type: 'pop' | 'click') => {
   if (masterVolume === 0) return;
 
   try {
-    const AudioContext = window.AudioContext || (window as unknown as { webkitAudioContext: typeof window.AudioContext }).webkitAudioContext;
-    const ctx = new AudioContext();
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof window.AudioContext }).webkitAudioContext;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const ctx = sharedAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -110,6 +118,7 @@ function DesktopWindow({
   children: React.ReactNode;
 }) {
   const windowRef = useRef<HTMLDivElement>(null);
+  const initializedRef = useRef(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isReady, setIsReady] = useState(false);
 
@@ -124,6 +133,8 @@ function DesktopWindow({
   const preset = defaultSize || { w: 920, h: 620, minW: 400, minH: 300 };
 
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     const w = Math.min(preset.w, window.innerWidth * 0.92);
     const h = Math.min(preset.h, window.innerHeight * 0.78);
     const rawX = (window.innerWidth - w) / 2 + (Math.floor(Math.random() * 44) - 22);
@@ -238,8 +249,11 @@ function DesktopWindow({
 
       <div
         ref={windowRef}
-        onPointerDownCapture={onFocus}
-        className={`fixed flex flex-col overflow-hidden bg-os-window border border-os-border shadow-2xl rounded-xl ${
+        onPointerDownCapture={(e) => {
+          if ((e.target as HTMLElement)?.closest?.('[data-window-controls]')) return;
+          onFocus();
+        }}
+        className={`desktop-window fixed flex flex-col overflow-hidden bg-os-window border border-os-border shadow-2xl rounded-xl ${
           isMinimized
             ? 'opacity-0 scale-50 translate-y-[20vh] pointer-events-none'
             : isActive
@@ -271,7 +285,7 @@ function DesktopWindow({
             onDoubleClick={() => setIsMaximized(!isMaximized)}
             className="h-11 bg-os-panel border-b border-os-border flex items-center justify-between px-4 select-none touch-none shrink-0 cursor-grab active:cursor-grabbing"
           >
-            <div className="flex gap-2 w-20" onPointerDown={(e) => e.stopPropagation()}>
+            <div data-window-controls className="flex gap-2 w-20" onPointerDown={(e) => e.stopPropagation()}>
               <button
                 onClick={(e) => { e.stopPropagation(); playSystemSound('click'); onClose(); }}
                 aria-label="Close window"
@@ -414,32 +428,44 @@ export default function HUD() {
   const [dockContextMenu, setDockContextMenu] = useState<{ show: boolean; x: number; appId: string | null }>({ show: false, x: 0, appId: null });
   const [customFolders, setCustomFolders] = useState<any[]>([]);
 
+  const windowOrderRef = useRef(windowOrder);
+  const minimizedAppsRef = useRef(minimizedApps);
+  const activeAppRef = useRef(activeApp);
+  const isAppInstalledRef = useRef(isAppInstalled);
+  const notifyTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+
+  windowOrderRef.current = windowOrder;
+  minimizedAppsRef.current = minimizedApps;
+  activeAppRef.current = activeApp;
+  isAppInstalledRef.current = isAppInstalled;
+
   const focusApp = useCallback((id: string) => {
-    setActiveApp(id);
-    setMinimizedApps((prev) => prev.filter((a) => a !== id));
-    setWindowOrder((prev) => [...prev.filter((a) => a !== id), id]);
+    setActiveApp((prev) => (prev === id ? prev : id));
+    setMinimizedApps((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : prev));
+    setWindowOrder((prev) => (prev[prev.length - 1] === id ? prev : [...prev.filter((a) => a !== id), id]));
   }, [setActiveApp, setMinimizedApps, setWindowOrder]);
 
   const handleCloseApp = useCallback((id: string) => {
-    const nextOrder = windowOrder.filter((app) => app !== id);
-    const nextMinimized = minimizedApps.filter((app) => app !== id);
+    const nextOrder = windowOrderRef.current.filter((app) => app !== id);
+    const nextMinimized = minimizedAppsRef.current.filter((app) => app !== id);
     setOpenApps((prev) => prev.filter((app) => app !== id));
     setWindowOrder(nextOrder);
     setMinimizedApps(nextMinimized);
-    if (activeApp === id) {
+    if (activeAppRef.current === id) {
       const visible = nextOrder.filter((a) => !nextMinimized.includes(a));
       setActiveApp(visible.length > 0 ? visible[visible.length - 1] : null);
     }
-  }, [activeApp, minimizedApps, windowOrder, setActiveApp, setMinimizedApps, setOpenApps, setWindowOrder]);
+  }, [setActiveApp, setMinimizedApps, setOpenApps, setWindowOrder]);
 
   const handleMinimizeApp = useCallback((id: string) => {
-    const nextMin = minimizedApps.includes(id) ? minimizedApps : [...minimizedApps, id];
+    const currMin = minimizedAppsRef.current;
+    const nextMin = currMin.includes(id) ? currMin : [...currMin, id];
     setMinimizedApps(nextMin);
-    if (activeApp === id) {
-      const remainingVisible = windowOrder.filter((app) => app !== id && !nextMin.includes(app));
+    if (activeAppRef.current === id) {
+      const remainingVisible = windowOrderRef.current.filter((app) => app !== id && !nextMin.includes(app));
       setActiveApp(remainingVisible.length > 0 ? remainingVisible[remainingVisible.length - 1] : null);
     }
-  }, [activeApp, minimizedApps, windowOrder, setActiveApp, setMinimizedApps]);
+  }, [setActiveApp, setMinimizedApps]);
 
   useEffect(() => {
     const checkAuthStatus = () => {
@@ -462,6 +488,9 @@ export default function HUD() {
       setActiveApp(null);
       setMinimizedApps([]);
       setLaunchpadOpen(false);
+      setNotifications([]);
+      notifyTimersRef.current.forEach((timer) => clearTimeout(timer));
+      notifyTimersRef.current.clear();
       setDockContextMenu({ show: false, x: 0, appId: null });
     };
 
@@ -511,16 +540,25 @@ export default function HUD() {
   };
 
   useEffect(() => {
+    const timers = notifyTimersRef.current;
     const handleNotify = (e: Event) => {
       const detail = (e as CustomEvent<OsNotification>).detail;
       if (!detail) return;
       setNotifications((prev) => [detail, ...prev].slice(0, 3));
-      setTimeout(() => {
+      const existing = timers.get(detail.id);
+      if (existing) clearTimeout(existing);
+      const timerId = setTimeout(() => {
+        timers.delete(detail.id);
         setNotifications((prev) => prev.filter((n) => n.id !== detail.id));
       }, 3600);
+      timers.set(detail.id, timerId);
     };
     window.addEventListener('os-notify', handleNotify);
-    return () => window.removeEventListener('os-notify', handleNotify);
+    return () => {
+      window.removeEventListener('os-notify', handleNotify);
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
   }, []);
 
   useEffect(() => {
@@ -556,19 +594,21 @@ export default function HUD() {
       const action = (e as CustomEvent<string>).detail;
       if (action === 'bring-all-front') {
         setMinimizedApps([]);
-        if (windowOrder.length > 0) setActiveApp(windowOrder[windowOrder.length - 1]);
+        const order = windowOrderRef.current;
+        if (order.length > 0) setActiveApp(order[order.length - 1]);
         return;
       }
-      if (!activeApp) return;
-      if (action === 'close-active') handleCloseApp(activeApp);
-      else if (action === 'minimize-active') handleMinimizeApp(activeApp);
+      const currActive = activeAppRef.current;
+      if (!currActive) return;
+      if (action === 'close-active') handleCloseApp(currActive);
+      else if (action === 'minimize-active') handleMinimizeApp(currActive);
       else if (['zoom-active', 'tile-left', 'tile-right'].includes(action)) {
-        setWindowCommand({ targetId: activeApp, type: action, seq: Date.now() });
+        setWindowCommand({ targetId: currActive, type: action, seq: Date.now() });
       }
     };
     window.addEventListener('window-action', handleWindowAction);
     return () => window.removeEventListener('window-action', handleWindowAction);
-  }, [activeApp, windowOrder, handleCloseApp, handleMinimizeApp, setActiveApp, setMinimizedApps]);
+  }, [handleCloseApp, handleMinimizeApp, setActiveApp, setMinimizedApps]);
 
   useEffect(() => {
     if (isUnlocked && isMobile) {
@@ -603,12 +643,14 @@ export default function HUD() {
     window.addEventListener('resize', checkMobile);
 
     const handleLaunch = (e: Event) => {
-      const savedCustom = localStorage.getItem('pritam_os_custom_folders');
-      if (savedCustom) {
-        try { setCustomFolders(JSON.parse(savedCustom)); } catch { setCustomFolders([]); }
-      }
-
       const id = (e as CustomEvent<string>).detail;
+      if (!id) return;
+      if (id.startsWith('folder-')) {
+        const savedCustom = localStorage.getItem('pritam_os_custom_folders');
+        if (savedCustom) {
+          try { setCustomFolders(JSON.parse(savedCustom)); } catch { setCustomFolders([]); }
+        }
+      }
       if (id === 'launchpad') {
         setLaunchpadOpen((prev) => !prev);
         return;
@@ -618,7 +660,7 @@ export default function HUD() {
         window.open(appDef.externalUrl, '_blank');
         return;
       }
-      if (appDef && !appDef.isCore && !isAppInstalled(id)) {
+      if (appDef && !appDef.isCore && !isAppInstalledRef.current(id)) {
         setOpenApps((prev) => (prev.includes('appstore') ? prev : [...prev, 'appstore']));
         focusApp('appstore');
         return;
@@ -634,7 +676,7 @@ export default function HUD() {
       window.removeEventListener('resize', checkMobile);
       window.removeEventListener('launch-app', handleLaunch);
     };
-  }, [focusApp, isAppInstalled, setOpenApps]);
+  }, [focusApp, setOpenApps]);
 
   const getAppInfo = (id: string) => {
     const reg = getAppById(id);
@@ -731,7 +773,14 @@ export default function HUD() {
         {notifications.map((n) => (
           <div
             key={n.id}
-            onClick={() => setNotifications((prev) => prev.filter((item) => item.id !== n.id))}
+            onClick={() => {
+              const t = notifyTimersRef.current.get(n.id);
+              if (t) {
+                clearTimeout(t);
+                notifyTimersRef.current.delete(n.id);
+              }
+              setNotifications((prev) => prev.filter((item) => item.id !== n.id));
+            }}
             className="pointer-events-auto bg-os-window/95 backdrop-blur-2xl border border-os-border rounded-2xl p-3.5 shadow-2xl flex items-start gap-3 cursor-pointer animate-[fadeIn_0.2s_ease-out]"
           >
             <div className={`p-2 rounded-xl shrink-0 ${

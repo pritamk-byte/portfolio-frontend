@@ -641,6 +641,7 @@ export default function CodeViewer() {
             {activeFile ? (
               <MonacoEditor
                 height="100%"
+                path={activeFile.id}
                 language={activeFile.monacoLang}
                 value={activeFile.content}
                 theme={isLightTheme ? 'vs' : 'vs-dark'}

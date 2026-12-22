@@ -160,6 +160,7 @@ function DraggableIcon({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => {
         e.stopPropagation();
         if (!isEditing) onDoubleClick(item.id);
@@ -231,6 +232,8 @@ export default function Hero() {
   // LOCK SCREEN & SCREENSAVER STATE
   const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
   const [isScreensaverActive, setIsScreensaverActive] = useState(false);
+  const isScreensaverRef = useRef(false);
+  isScreensaverRef.current = isScreensaverActive;
   const [currentTime, setCurrentTime] = useState(new Date());
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
@@ -318,7 +321,7 @@ export default function Hero() {
     };
 
     const wakeActivity = () => {
-      setIsScreensaverActive((prev) => (prev ? false : prev));
+      if (isScreensaverRef.current) setIsScreensaverActive(false);
       startTimer();
     };
 
@@ -356,6 +359,7 @@ export default function Hero() {
 
   useEffect(() => {
     const handleAnyKey = (e: KeyboardEvent) => {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
       if (bootStage === 'login' && !isAsleep && !isPoweredOff && !isShuttingDown) {
         if (isScreensaverActive) {
           setIsScreensaverActive(false);
@@ -547,7 +551,15 @@ export default function Hero() {
         setContextMenu((prev) => ({ ...prev, show: false }));
       }
       if (bootStage !== 'desktop') return;
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+      const target = e.target as HTMLElement | null;
+      const tag = document.activeElement?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable ||
+        target?.closest('.desktop-window')
+      ) return;
 
       if (e.key === 'Enter' && selectedIcon) {
         launchApp(selectedIcon);
@@ -794,7 +806,14 @@ export default function Hero() {
       </div>
 
       {/* SLEEP */}
-      {isAsleep && <div className="fixed inset-0 z-[99999] bg-black cursor-default" onMouseMove={() => setIsAsleep(false)} />}
+      {isAsleep && (
+        <div
+          className="fixed inset-0 z-[99999] bg-black cursor-default"
+          onMouseMove={() => setIsAsleep(false)}
+          onClick={() => setIsAsleep(false)}
+          onTouchStart={() => setIsAsleep(false)}
+        />
+      )}
 
       {/* SHUTTING DOWN */}
       {isShuttingDown && (

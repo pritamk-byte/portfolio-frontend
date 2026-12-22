@@ -93,14 +93,20 @@ export default function Contact() {
   useEffect(() => {
     const savedMails = localStorage.getItem('pritam_os_mails');
     if (savedMails) {
-      const parsed = JSON.parse(savedMails);
-      setMails(parsed);
-      const initialFolderMails = parsed.filter((m: Email) => m.folder === 'inbox');
-      if (initialFolderMails.length > 0) setSelectedMailId(initialFolderMails[0].id);
-    } else {
-      setMails(DEFAULT_EMAILS);
-      setSelectedMailId(DEFAULT_EMAILS[0].id);
+      try {
+        const parsed = JSON.parse(savedMails);
+        if (Array.isArray(parsed)) {
+          setMails(parsed);
+          const initialFolderMails = parsed.filter((m: Email) => m.folder === 'inbox');
+          if (initialFolderMails.length > 0) setSelectedMailId(initialFolderMails[0].id);
+          return;
+        }
+      } catch {
+        // fallback to defaults
+      }
     }
+    setMails(DEFAULT_EMAILS);
+    setSelectedMailId(DEFAULT_EMAILS[0].id);
   }, []);
 
   const saveMailsToMemory = (newMails: Email[]) => {

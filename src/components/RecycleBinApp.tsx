@@ -30,18 +30,26 @@ export default function RecycleBinApp() {
     setRecycledItems(updatedRecycled);
     localStorage.setItem('pritam_os_recycled_items', JSON.stringify(updatedRecycled));
 
-    // 2. Add back to Desktop custom folders
-    const currentFolders = JSON.parse(localStorage.getItem('pritam_os_custom_folders') || '[]');
-    currentFolders.push({
-      id: itemToRestore.id,
-      label: itemToRestore.label,
-      color: itemToRestore.color,
-      fill: itemToRestore.fill,
-      isCustomFolder: true
-    });
+    // 2. Add back to Desktop custom folders safely
+    let currentFolders: any[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('pritam_os_custom_folders') || '[]');
+      if (Array.isArray(parsed)) currentFolders = parsed;
+    } catch {
+      currentFolders = [];
+    }
+    if (!currentFolders.some((f) => f.id === itemToRestore.id)) {
+      currentFolders.push({
+        id: itemToRestore.id,
+        label: itemToRestore.label,
+        color: itemToRestore.color,
+        fill: itemToRestore.fill,
+        isCustomFolder: true
+      });
+    }
     localStorage.setItem('pritam_os_custom_folders', JSON.stringify(currentFolders));
 
-    // 3. Tell the Hero.tsx to immediately re-render so it pops back onto the desktop
+    // 3. Tell Hero.tsx to immediately re-render so it pops back onto the desktop
     window.dispatchEvent(new Event('sync-folders'));
   };
 

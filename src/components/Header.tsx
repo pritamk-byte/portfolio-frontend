@@ -60,6 +60,9 @@ export default function Header() {
   const [xrayMode, setXrayMode] = useState(false);
 
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const themeInitializedRef = useRef(false);
+  const openMenuRef = useRef<string | null>(null);
+  openMenuRef.current = openMenu;
 
   useEffect(() => {
     const checkAuthStatus = () => {
@@ -151,6 +154,7 @@ export default function Header() {
       localStorage.setItem('pritam_os_theme', 'Dark');
       document.documentElement.setAttribute('data-theme', 'dark');
     }
+    themeInitializedRef.current = true;
 
     const handleThemeSync = (e: Event) => {
       const next = (e as CustomEvent<'Dark' | 'Light' | 'Midnight'>).detail;
@@ -182,6 +186,7 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
+    if (!themeInitializedRef.current) return;
     document.documentElement.setAttribute('data-theme', themeMode.toLowerCase());
     localStorage.setItem('pritam_os_theme', themeMode);
   }, [themeMode]);
@@ -209,7 +214,7 @@ export default function Header() {
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && openMenu) setOpenMenu(null);
+      if (event.key === 'Escape' && openMenuRef.current) setOpenMenu(null);
     };
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
@@ -217,7 +222,7 @@ export default function Header() {
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [openMenu]);
+  }, []);
 
   const launchApp = (appId: string) => {
     window.dispatchEvent(new CustomEvent('launch-app', { detail: appId }));

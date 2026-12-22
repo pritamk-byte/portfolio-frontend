@@ -66,6 +66,10 @@ Action item: Schedule technical interview ASAP!`,
   },
 ];
 
+function escapeHtml(raw: string) {
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function renderMarkdownLines(content: string) {
   return content.split('\n').map((line, i) => {
     const trimmed = line.trim();
@@ -76,7 +80,7 @@ function renderMarkdownLines(content: string) {
       return <h2 key={i} className="text-base font-semibold mt-4 mb-2 text-amber-400">{trimmed.slice(3)}</h2>;
     }
     if (trimmed.startsWith('- ')) {
-      const body = trimmed.slice(2).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      const body = escapeHtml(trimmed.slice(2)).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
       return (
         <li
           key={i}
@@ -86,7 +90,7 @@ function renderMarkdownLines(content: string) {
       );
     }
     if (trimmed === '') return <div key={i} className="h-2" />;
-    const formatted = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    const formatted = escapeHtml(line).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     return <p key={i} className="text-sm leading-relaxed text-os-text/90" dangerouslySetInnerHTML={{ __html: formatted }} />;
   });
 }

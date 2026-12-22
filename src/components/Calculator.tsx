@@ -9,67 +9,93 @@ export default function Calculator() {
   const [scientific, setScientific] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const displayRef = useRef(display);
+  const equationRef = useRef(equation);
+  const shouldResetRef = useRef(shouldResetDisplay);
+  displayRef.current = display;
+  equationRef.current = equation;
+  shouldResetRef.current = shouldResetDisplay;
+
   const handleNum = useCallback((num: string) => {
-    setDisplay((prev) => {
-      if (prev === '0' || prev === 'Error' || shouldResetDisplay) {
-        setShouldResetDisplay(false);
-        return num === '.' ? '0.' : num;
-      }
-      if (num === '.' && prev.includes('.')) return prev;
-      return prev.length >= 14 ? prev : prev + num;
-    });
-  }, [shouldResetDisplay]);
+    const prev = displayRef.current;
+    if (prev === '0' || prev === 'Error' || shouldResetRef.current) {
+      shouldResetRef.current = false;
+      setShouldResetDisplay(false);
+      const next = num === '.' ? '0.' : num;
+      displayRef.current = next;
+      setDisplay(next);
+      return;
+    }
+    if (num === '.' && prev.includes('.')) return;
+    if (prev.length >= 14) return;
+    const next = prev + num;
+    displayRef.current = next;
+    setDisplay(next);
+  }, []);
 
   const handleOp = useCallback((op: string) => {
-    setEquation((prevEq) => {
-      if (prevEq && !shouldResetDisplay) {
-        try {
-          const expr = (prevEq + display).replace(/\^/g, '**');
-          const res = new Function(`"use strict"; return (${expr})`)();
-          if (typeof res === 'number' && isFinite(res)) {
-            const formatted = String(Number(res.toFixed(8)));
-            setDisplay(formatted);
-            setShouldResetDisplay(true);
-            return formatted + ' ' + op + ' ';
-          }
-        } catch {
-          // ignore intermediate
+    const prevEq = equationRef.current;
+    const currDisplay = displayRef.current;
+    if (prevEq && !shouldResetRef.current) {
+      try {
+        const expr = (prevEq + currDisplay).replace(/\^/g, '**');
+        const res = new Function(`"use strict"; return (${expr})`)();
+        if (typeof res === 'number' && isFinite(res)) {
+          const formatted = String(Number(res.toFixed(8)));
+          displayRef.current = formatted;
+          setDisplay(formatted);
+          shouldResetRef.current = true;
+          setShouldResetDisplay(true);
+          const nextEq = formatted + ' ' + op + ' ';
+          equationRef.current = nextEq;
+          setEquation(nextEq);
+          return;
         }
+      } catch {
+        // ignore intermediate
       }
-      setShouldResetDisplay(true);
-      return display + ' ' + op + ' ';
-    });
-  }, [display, shouldResetDisplay]);
+    }
+    shouldResetRef.current = true;
+    setShouldResetDisplay(true);
+    const nextEq = currDisplay + ' ' + op + ' ';
+    equationRef.current = nextEq;
+    setEquation(nextEq);
+  }, []);
 
   const calculate = useCallback(() => {
-    if (!equation) return;
+    const prevEq = equationRef.current;
+    if (!prevEq) return;
     try {
-      const expr = (equation + display).replace(/\^/g, '**');
+      const expr = (prevEq + displayRef.current).replace(/\^/g, '**');
       const result = new Function(`"use strict"; return (${expr})`)();
-      if (typeof result !== 'number' || !isFinite(result)) {
-        setDisplay('Error');
-      } else {
-        setDisplay(String(Number(result.toFixed(8))));
-      }
-      setEquation('');
-      setShouldResetDisplay(true);
+      const nextVal = typeof result !== 'number' || !isFinite(result) ? 'Error' : String(Number(result.toFixed(8)));
+      displayRef.current = nextVal;
+      setDisplay(nextVal);
     } catch {
+      displayRef.current = 'Error';
       setDisplay('Error');
-      setEquation('');
-      setShouldResetDisplay(true);
     }
-  }, [equation, display]);
+    equationRef.current = '';
+    shouldResetRef.current = true;
+    setEquation('');
+    setShouldResetDisplay(true);
+  }, []);
 
   const clear = useCallback(() => {
+    displayRef.current = '0';
+    equationRef.current = '';
+    shouldResetRef.current = false;
     setDisplay('0');
     setEquation('');
     setShouldResetDisplay(false);
   }, []);
 
   const backspace = useCallback(() => {
-    if (shouldResetDisplay) return;
-    setDisplay((prev) => (prev.length > 1 ? prev.slice(0, -1) : '0'));
-  }, [shouldResetDisplay]);
+    if (shouldResetRef.current) return;
+    const next = displayRef.current.length > 1 ? displayRef.current.slice(0, -1) : '0';
+    displayRef.current = next;
+    setDisplay(next);
+  }, []);
 
   const applyUnary = (fn: (x: number) => number) => {
     const val = parseFloat(display);
