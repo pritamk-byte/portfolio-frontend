@@ -1,42 +1,12 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
-import {
-  Search, Command, TerminalSquare, User, Globe, Users, FileText, Mail,
-  GitBranch, Code2, Calculator, SquarePen, Activity, Settings, LayoutGrid,
-  Rocket, Compass, Palette, Camera, CloudSun, Music, Gamepad2, Crosshair,
-  FileCode, Trash2, Image as ImageIcon, Moon
-} from 'lucide-react';
-
-const searchData = [
-  { id: 'launchpad', name: 'Launchpad', type: 'System', icon: Rocket },
-  { id: 'finder', name: 'Finder', type: 'System', icon: LayoutGrid },
-  { id: 'vscode', name: 'VS Code', type: 'Developer', icon: Code2 },
-  { id: 'terminal', name: 'Terminal', type: 'Developer', icon: TerminalSquare },
-  { id: 'notes', name: 'Notes', type: 'Productivity', icon: SquarePen },
-  { id: 'calc', name: 'Calculator', type: 'Utility', icon: Calculator },
-  { id: 'activity', name: 'Activity Monitor', type: 'System', icon: Activity },
-  { id: 'settings', name: 'System Settings', type: 'Preferences', icon: Settings },
-  { id: 'profile', name: 'System Profile', type: 'Portfolio', icon: User },
-  { id: 'alumni', name: 'ConnectAlumni', type: 'Project', icon: Users },
-  { id: 'esp', name: 'ESP Platform', type: 'Project', icon: Globe },
-  { id: 'resume', name: 'Resume.pdf', type: 'Document', icon: FileText },
-  { id: 'guide', name: 'commands.txt', type: 'Documentation', icon: FileCode },
-  { id: 'contact', name: 'Mail Client', type: 'Communication', icon: Mail },
-  { id: 'network', name: 'Network & Links', type: 'Portfolio', icon: Users },
-  { id: 'browser', name: 'WebSphere Browser', type: 'Internet', icon: Compass },
-  { id: 'paint', name: 'Studio (Paint)', type: 'Creative', icon: Palette },
-  { id: 'player', name: 'VibeTunes', type: 'Media', icon: Music },
-  { id: 'lens', name: 'Lens Camera', type: 'Media', icon: Camera },
-  { id: 'weather', name: 'Forecast', type: 'Weather', icon: CloudSun },
-  { id: 'snake', name: 'Data Worm', type: 'Game', icon: Gamepad2 },
-  { id: 'minesweeper', name: 'Cyber Sweeper', type: 'Game', icon: Crosshair },
-  { id: 'trash', name: 'Recycle Bin', type: 'System', icon: Trash2 },
-  { id: 'github', name: 'GitHub Profile', type: 'Web Link', icon: GitBranch },
-  { id: 'action:wallpaper', name: 'Switch Wallpaper', type: 'Quick Action', icon: ImageIcon },
-  { id: 'action:theme', name: 'Toggle Dark / Light / Midnight Theme', type: 'Quick Action', icon: Moon },
-];
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { Search, Command, Image as ImageIcon, Moon, Camera, ShoppingBag } from 'lucide-react';
+import { useOS } from '@/context/OSContext';
+import { APP_REGISTRY } from '@/lib/appRegistry';
 
 export default function Spotlight() {
+  const { installedApps, isAppInstalled, triggerScreenshot } = useOS();
+
   const [isOpen, setIsOpen] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [query, setQuery] = useState('');
@@ -55,9 +25,7 @@ export default function Spotlight() {
       setIsUnlocked(false);
       setIsOpen(false);
     };
-    const handleOpenSpotlight = () => {
-      setIsOpen((prev) => !prev);
-    };
+    const handleOpenSpotlight = () => setIsOpen((prev) => !prev);
 
     window.addEventListener('system-unlock', handleUnlock);
     window.addEventListener('system-lock-triggered', handleLock);
@@ -80,7 +48,6 @@ export default function Spotlight() {
         setIsOpen(false);
       }
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isUnlocked]);
@@ -92,6 +59,30 @@ export default function Spotlight() {
       setSelectedIndex(0);
     }
   }, [isOpen]);
+
+  const searchData = useMemo(() => {
+    const appEntries = installedApps.map((a) => ({
+      id: a.id,
+      name: a.label,
+      type: a.category,
+      icon: a.icon,
+    }));
+
+    const storeEntries = APP_REGISTRY.filter((a) => !a.isCore && !isAppInstalled(a.id)).map((a) => ({
+      id: `install:${a.id}`,
+      name: `Get ${a.label} (App Store)`,
+      type: 'App Store',
+      icon: ShoppingBag,
+    }));
+
+    const actions = [
+      { id: 'action:wallpaper', name: 'Switch Wallpaper', type: 'Quick Action', icon: ImageIcon },
+      { id: 'action:theme', name: 'Toggle Dark / Light / Midnight Theme', type: 'Quick Action', icon: Moon },
+      { id: 'action:screenshot', name: 'Take Screen Snapshot', type: 'Quick Action', icon: Camera },
+    ];
+
+    return [...appEntries, ...actions, ...storeEntries];
+  }, [installedApps, isAppInstalled]);
 
   const filteredResults = searchData.filter(
     (item) =>
@@ -110,15 +101,19 @@ export default function Spotlight() {
     }
     if (e.key === 'Enter' && filteredResults.length > 0) {
       e.preventDefault();
-      launchApp(filteredResults[selectedIndex].id);
+      launchApp(filteredResults[selectedIndex]?.id || filteredResults[0].id);
     }
   };
 
   const launchApp = (appId: string) => {
     if (appId === 'github') {
       window.open('https://github.com/pritamk-byte', '_blank');
+    } else if (appId.startsWith('install:')) {
+      window.dispatchEvent(new CustomEvent('launch-app', { detail: 'appstore' }));
     } else if (appId === 'action:wallpaper') {
       window.dispatchEvent(new Event('next-wallpaper'));
+    } else if (appId === 'action:screenshot') {
+      triggerScreenshot();
     } else if (appId === 'action:theme') {
       const modes: ('Dark' | 'Light' | 'Midnight')[] = ['Dark', 'Light', 'Midnight'];
       const curr = (localStorage.getItem('pritam_os_theme') as 'Dark' | 'Light' | 'Midnight') || 'Dark';
@@ -136,10 +131,7 @@ export default function Spotlight() {
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-[18vh] px-4">
-      <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-sm transition-opacity"
-        onClick={() => setIsOpen(false)}
-      ></div>
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm transition-opacity" onClick={() => setIsOpen(false)}></div>
 
       <div className="relative w-full max-w-[650px] bg-os-window/95 backdrop-blur-3xl border border-os-border rounded-2xl shadow-[0_30px_60px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col animate-[fadeIn_0.15s_ease-out]">
         <div className="flex items-center px-4 h-14 border-b border-os-border">
@@ -163,13 +155,13 @@ export default function Spotlight() {
 
         {filteredResults.length > 0 ? (
           <div className="max-h-[340px] overflow-y-auto py-2 mac-scrollbar">
-            {filteredResults.map((item, idx) => {
+            {filteredResults.slice(0, 18).map((item, idx) => {
               const Icon = item.icon;
               const isSelected = idx === selectedIndex;
 
               return (
                 <div
-                  key={item.id}
+                  key={`${item.id}-${idx}`}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => launchApp(item.id)}
                   className={`flex items-center px-4 py-2 mx-2 rounded-lg cursor-default transition-colors ${
@@ -178,17 +170,13 @@ export default function Spotlight() {
                 >
                   <Icon size={17} className={`mr-3 ${isSelected ? 'text-white' : 'opacity-70'}`} />
                   <span className="flex-1 text-sm">{item.name}</span>
-                  <span className={`text-xs ${isSelected ? 'text-white/80' : 'opacity-50'}`}>
-                    {item.type}
-                  </span>
+                  <span className={`text-xs ${isSelected ? 'text-white/80' : 'opacity-50'}`}>{item.type}</span>
                 </div>
               );
             })}
           </div>
         ) : (
-          <div className="px-4 py-8 text-center opacity-60 text-sm">
-            No results found for "{query}"
-          </div>
+          <div className="px-4 py-8 text-center opacity-60 text-sm">No results found for &quot;{query}&quot;</div>
         )}
       </div>
     </div>

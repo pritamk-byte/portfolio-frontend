@@ -1,50 +1,162 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import {
   FileCode2, Database, Code, ChevronRight, ChevronDown,
   LayoutPanelLeft, X, GitBranch, RefreshCw, XCircle, AlertTriangle,
-  TerminalSquare, Play, Search, Menu, FileJson, FileText, Terminal, Copy, Check
+  TerminalSquare, Play, Search, Menu, FileJson, FileText, Terminal, Copy, Check, Loader2, RotateCcw
 } from 'lucide-react';
 import {
   VIRTUAL_FILES, PORTFOLIO_PROFILE, PORTFOLIO_PROJECTS, PORTFOLIO_SKILLS,
   safeEvaluateJS, notifyOS
 } from '@/lib/portfolioData';
 
-const getFileMeta = (id: string) => {
-  switch (id) {
-    case 'about-js': return { icon: FileCode2, color: 'text-yellow-400' };
-    case 'projects-json': return { icon: FileJson, color: 'text-amber-300' };
-    case 'skills-md': return { icon: FileText, color: 'text-sky-400' };
-    case 'contact-sh': return { icon: Terminal, color: 'text-emerald-400' };
-    case 'java': return { icon: Code, color: 'text-red-400' };
-    case 'sql': return { icon: Database, color: 'text-zinc-300' };
-    default: return { icon: FileCode2, color: 'text-blue-400' };
-  }
+const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full flex items-center justify-center bg-[#1e1e1e] text-xs text-zinc-400 gap-2">
+      <Loader2 size={15} className="animate-spin text-blue-400" /> Loading Monaco Editor...
+    </div>
+  ),
+});
+
+interface EditorFile {
+  id: string;
+  folder: string;
+  name: string;
+  lang: string;
+  monacoLang: string;
+  pistonLang?: string;
+  pistonVersion?: string;
+  content: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  color: string;
+}
+
+const PISTON_STARTERS: EditorFile[] = [
+  {
+    id: 'starter-java',
+    folder: 'playground',
+    name: 'Main.java',
+    lang: 'Java',
+    monacoLang: 'java',
+    pistonLang: 'java',
+    pistonVersion: '15.0.2',
+    icon: Code,
+    color: 'text-red-400',
+    content: `public class Main {
+    public static void main(String[] args) {
+        String engineer = "Pritam Poddar";
+        String[] stack = {"Java", "Spring Boot", "PostgreSQL", "Next.js"};
+        System.out.println("Hello from " + engineer + "'s Java Runtime!");
+        for (int i = 0; i < stack.length; i++) {
+            System.out.println("  [" + (i + 1) + "] " + stack[i]);
+        }
+    }
+}`,
+  },
+  {
+    id: 'starter-python',
+    folder: 'playground',
+    name: 'main.py',
+    lang: 'Python',
+    monacoLang: 'python',
+    pistonLang: 'python',
+    pistonVersion: '3.10.0',
+    icon: FileCode2,
+    color: 'text-sky-400',
+    content: `def fibonacci(n: int) -> list[int]:
+    seq = [0, 1]
+    for _ in range(2, n):
+        seq.append(seq[-1] + seq[-2])
+    return seq[:n]
+
+if __name__ == "__main__":
+    print("Pritam_OS Python 3 Runner")
+    print("Fibonacci(10):", fibonacci(10))`,
+  },
+  {
+    id: 'starter-c',
+    folder: 'playground',
+    name: 'main.c',
+    lang: 'C',
+    monacoLang: 'c',
+    pistonLang: 'c',
+    pistonVersion: '10.2.0',
+    icon: FileCode2,
+    color: 'text-blue-400',
+    content: `#include <stdio.h>
+
+int main(void) {
+    const char *os = "Pritam_OS Sequoia";
+    int sum = 0;
+    for (int i = 1; i <= 10; i++) sum += i;
+    printf("%s | C Runtime OK | sum(1..10) = %d\\n", os, sum);
+    return 0;
+}`,
+  },
+  {
+    id: 'starter-cpp',
+    folder: 'playground',
+    name: 'main.cpp',
+    lang: 'C++',
+    monacoLang: 'cpp',
+    pistonLang: 'c++',
+    pistonVersion: '10.2.0',
+    icon: FileCode2,
+    color: 'text-indigo-400',
+    content: `#include <iostream>
+#include <vector>
+#include <algorithm>
+
+int main() {
+    std::vector<int> nums = {42, 7, 19, 3, 99};
+    std::sort(nums.begin(), nums.end());
+    std::cout << "Sorted C++ Vector: ";
+    for (int n : nums) std::cout << n << " ";
+    std::cout << std::endl;
+    return 0;
+}`,
+  },
+];
+
+const getFileMeta = (id: string, lang: string) => {
+  const monacoMap: Record<string, string> = {
+    JavaScript: 'javascript',
+    JSON: 'json',
+    Markdown: 'markdown',
+    Shell: 'shell',
+    Java: 'java',
+    SQL: 'sql',
+    TypeScript: 'typescript',
+  };
+  const pistonMap: Record<string, { lang: string; ver: string } | undefined> = {
+    JavaScript: { lang: 'javascript', ver: '18.15.0' },
+    Shell: { lang: 'bash', ver: '5.2.0' },
+  };
+  const iconMap: Record<string, { icon: EditorFile['icon']; color: string }> = {
+    'about-js': { icon: FileCode2, color: 'text-yellow-400' },
+    'projects-json': { icon: FileJson, color: 'text-amber-300' },
+    'skills-md': { icon: FileText, color: 'text-sky-400' },
+    'contact-sh': { icon: Terminal, color: 'text-emerald-400' },
+    java: { icon: Code, color: 'text-red-400' },
+    sql: { icon: Database, color: 'text-zinc-300' },
+  };
+  const meta = iconMap[id] || { icon: FileCode2, color: 'text-blue-400' };
+  return {
+    ...meta,
+    monacoLang: monacoMap[lang] || 'plaintext',
+    pistonLang: pistonMap[lang]?.lang,
+    pistonVersion: pistonMap[lang]?.ver,
+  };
 };
 
-const groupedFolders = Array.from(new Set(VIRTUAL_FILES.map((f) => f.folder))).map((folder, idx) => ({
-  folder,
-  isOpen: idx < 2,
-  files: VIRTUAL_FILES.filter((f) => f.folder === folder).map((f) => ({
-    ...f,
-    ...getFileMeta(f.id),
-  })),
+const PORTFOLIO_EDITOR_FILES: EditorFile[] = VIRTUAL_FILES.map((f) => ({
+  ...f,
+  ...getFileMeta(f.id, f.lang),
 }));
 
-const allFiles = groupedFolders.flatMap((g) => g.files);
-
-// --- ZERO-DEPENDENCY SYNTHETIC SYNTAX HIGHLIGHTER ---
-const highlightCode = (code: string) => {
-  let html = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  html = html.replace(/(&quot;.*?&quot;|'.*?'|`.*?`)/g, '<span style="color: #ce9178;">$1</span>');
-  html = html.replace(
-    /\b(import|from|export|default|function|const|let|var|return|if|else|for|while|class|public|private|final|package|int|String|List|UUID|VARCHAR|DATE|TIMESTAMP|PRIMARY KEY|REFERENCES|CHECK|CREATE TABLE|CREATE INDEX|ON|DEFAULT|NOT NULL|echo)\b/g,
-    '<span style="color: #569cd6;">$1</span>'
-  );
-  html = html.replace(/(@[A-Za-z]+|&lt;[A-Z][A-Za-z]* \/&gt;|&lt;[A-Z][A-Za-z]*&gt;|&lt;\/[A-Z][A-Za-z]*&gt;)/g, '<span style="color: #4ec9b0;">$1</span>');
-  html = html.replace(/(\/\/.*|--.*|#.*)/g, '<span style="color: #6a9955;">$1</span>');
-  return html;
-};
+const INITIAL_FILES: EditorFile[] = [...PISTON_STARTERS, ...PORTFOLIO_EDITOR_FILES];
 
 interface TermLine {
   type: 'input' | 'output' | 'success' | 'error' | 'info';
@@ -52,41 +164,67 @@ interface TermLine {
 }
 
 const COMMITS = [
+  { hash: 'a82e9c4', msg: 'feat: Monaco Editor + Piston API execution', time: 'just now' },
   { hash: '9f4a2c1', msg: 'feat: interactive VS Code console + JS sandbox', time: '2h ago' },
   { hash: '7e3b10d', msg: 'fix: MRU window stacking & viewport bounds', time: '5h ago' },
-  { hash: '4c8e91a', msg: 'feat: System Settings & dynamic wallpapers', time: '1d ago' },
 ];
 
 export default function CodeViewer() {
-  const [folders, setFolders] = useState(groupedFolders);
+  const [files, setFiles] = useState<EditorFile[]>(INITIAL_FILES);
+  const [isLightTheme, setIsLightTheme] = useState(false);
+  const [openFolderMap, setOpenFolderMap] = useState<Record<string, boolean>>({
+    playground: true,
+    portfolio: true,
+    'src/api/controllers': false,
+    'database/migrations': false,
+    'src/components': false,
+  });
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activityTab, setActivityTab] = useState<'explorer' | 'search' | 'git'>('explorer');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [terminalOpen, setTerminalOpen] = useState(false);
-  const [bottomTab, setBottomTab] = useState<'terminal' | 'output' | 'problems'>('terminal');
+  const [bottomTab, setBottomTab] = useState<'terminal' | 'output' | 'stdin'>('terminal');
+  const [stdinValue, setStdinValue] = useState('');
 
-  const [openFiles, setOpenFiles] = useState([allFiles[0]]);
-  const [activeFileId, setActiveFileId] = useState<string | null>(allFiles[0].id);
+  const [openFileIds, setOpenFileIds] = useState<string[]>([
+    'starter-java',
+    'starter-python',
+    'starter-c',
+    'starter-cpp',
+  ]);
+  const [activeFileId, setActiveFileId] = useState<string | null>('starter-java');
   const [activeLine, setActiveLine] = useState(1);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
 
-  // Integrated Terminal State
   const [termInput, setTermInput] = useState('');
   const [termHistory, setTermHistory] = useState<TermLine[]>([
-    { type: 'info', text: 'Pritam_OS Integrated Terminal v2.5 — Type "help" or run "node 2 + 2".' },
+    { type: 'info', text: 'Pritam_OS Monaco + Piston Runtime Ready — Click ▶ Run to execute Java, Python, C, C++, or JS.' },
   ]);
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
   const [cmdHistIdx, setCmdHistIdx] = useState(-1);
   const [outputLogs, setOutputLogs] = useState<string[]>([
-    '[VS Code] Portfolio workspace loaded (7 files indexed).',
-    '[VS Code] Click ▶ Run to execute the active file.',
+    '[VS Code] Monaco Editor initialized.',
+    '[Piston] Connected to https://emkc.org/api/v2/piston/execute',
   ]);
 
   const termScrollRef = useRef<HTMLDivElement>(null);
   const termInputRef = useRef<HTMLInputElement>(null);
 
-  const activeFile = allFiles.find((f) => f.id === activeFileId);
+  const activeFile = files.find((f) => f.id === activeFileId) || null;
+  const folders = Array.from(new Set(files.map((f) => f.folder)));
+
+  useEffect(() => {
+    setIsLightTheme(localStorage.getItem('pritam_os_theme') === 'Light');
+    const onTheme = (e: Event) => {
+      const next = (e as CustomEvent<string>).detail;
+      setIsLightTheme(next === 'Light');
+    };
+    window.addEventListener('theme-change', onTheme);
+    return () => window.removeEventListener('theme-change', onTheme);
+  }, []);
 
   useEffect(() => {
     if (window.innerWidth >= 768) {
@@ -101,69 +239,124 @@ export default function CodeViewer() {
     }
   }, [termHistory, outputLogs, bottomTab, terminalOpen]);
 
-  const toggleFolder = (folderName: string) => {
-    setFolders((prev) => prev.map((f) => (f.folder === folderName ? { ...f, isOpen: !f.isOpen } : f)));
-  };
-
-  const handleOpenFile = (file: (typeof allFiles)[number]) => {
-    if (!openFiles.find((f) => f.id === file.id)) {
-      setOpenFiles((prev) => [...prev, file]);
-    }
-    setActiveFileId(file.id);
+  const handleOpenFile = (fileId: string) => {
+    setOpenFileIds((prev) => (prev.includes(fileId) ? prev : [...prev, fileId]));
+    setActiveFileId(fileId);
     setActiveLine(1);
     if (window.innerWidth < 768) setSidebarOpen(false);
   };
 
   const handleCloseFile = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    const newOpen = openFiles.filter((f) => f.id !== id);
-    setOpenFiles(newOpen);
+    const next = openFileIds.filter((fid) => fid !== id);
+    setOpenFileIds(next);
     if (activeFileId === id) {
-      setActiveFileId(newOpen.length > 0 ? newOpen[newOpen.length - 1].id : null);
+      setActiveFileId(next.length > 0 ? next[next.length - 1] : null);
     }
   };
 
-  const handleRunActiveFile = () => {
+  const updateActiveContent = (val: string | undefined) => {
+    if (!activeFileId || val === undefined) return;
+    setFiles((prev) => prev.map((f) => (f.id === activeFileId ? { ...f, content: val } : f)));
+  };
+
+  const resetActiveFile = () => {
     if (!activeFile) return;
+    const orig = INITIAL_FILES.find((f) => f.id === activeFile.id);
+    if (!orig) return;
+    setFiles((prev) => prev.map((f) => (f.id === activeFile.id ? { ...f, content: orig.content } : f)));
+    notifyOS('VS Code', `Reset ${activeFile.name} to starter code`, 'info');
+  };
+
+  const handleRunActiveFile = async () => {
+    if (!activeFile || isRunning) return;
     setTerminalOpen(true);
     setBottomTab('terminal');
 
-    const lines: TermLine[] = [{ type: 'input', text: `pritam@os:~/workspace$ run ${activeFile.name}` }];
+    if (activeFile.pistonLang && activeFile.pistonVersion) {
+      setIsRunning(true);
+      setTermHistory((prev) => [
+        ...prev,
+        { type: 'input', text: `pritam@os:~/workspace$ piston run ${activeFile.name} (${activeFile.pistonLang} ${activeFile.pistonVersion})` },
+      ]);
 
-    if (activeFile.name === 'about.js') {
-      const res = safeEvaluateJS(activeFile.content);
-      res.output.forEach((o) => lines.push({ type: 'success', text: o }));
-      if (res.error) lines.push({ type: 'error', text: res.error });
-    } else if (activeFile.name === 'projects.json') {
-      PORTFOLIO_PROJECTS.forEach((p, i) => {
-        lines.push({ type: 'success', text: `[${i + 1}] ${p.name} (${p.status}) — ${p.tech.join(', ')}` });
-      });
+      const payload = {
+        language: activeFile.pistonLang,
+        version: activeFile.pistonVersion,
+        files: [{ name: activeFile.name, content: activeFile.content }],
+        stdin: stdinValue,
+      };
+
+      const startMs = performance.now();
+      try {
+        let res: Response;
+        try {
+          res = await fetch('https://emkc.org/api/v2/piston/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        } catch {
+          res = await fetch('/api/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+        }
+
+        const data = await res.json();
+        const elapsed = Math.round(performance.now() - startMs);
+        const lines: TermLine[] = [];
+
+        if (!res.ok) {
+          lines.push({ type: 'error', text: data?.message || `Piston API error (${res.status}).` });
+          if (activeFile.pistonLang === 'javascript') {
+            const localRes = safeEvaluateJS(activeFile.content);
+            localRes.output.forEach((o) => lines.push({ type: 'success', text: `[Local Fallback] ${o}` }));
+            if (localRes.error) lines.push({ type: 'error', text: localRes.error });
+          }
+        } else {
+          if (data.compile?.stderr) lines.push({ type: 'error', text: `[Compile Error]\n${data.compile.stderr.trimEnd()}` });
+          if (data.compile?.stdout) lines.push({ type: 'info', text: data.compile.stdout.trimEnd() });
+          if (data.run?.stdout) lines.push({ type: 'success', text: data.run.stdout.trimEnd() });
+          if (data.run?.stderr) lines.push({ type: 'error', text: data.run.stderr.trimEnd() });
+          const exitCode = data.run?.code ?? data.compile?.code ?? 0;
+          lines.push({ type: exitCode === 0 ? 'info' : 'error', text: `Process exited with code ${exitCode} in ${elapsed}ms` });
+        }
+
+        setTermHistory((prev) => [...prev, ...lines]);
+        setOutputLogs((prev) => [...prev, `[Piston ${new Date().toLocaleTimeString()}] Ran ${activeFile.name} (${elapsed}ms)`]);
+      } catch (err) {
+        setTermHistory((prev) => [
+          ...prev,
+          { type: 'error', text: `Execution failed: ${err instanceof Error ? err.message : 'Network error reaching Piston API'}` },
+        ]);
+      } finally {
+        setIsRunning(false);
+      }
+      return;
+    }
+
+    const lines: TermLine[] = [{ type: 'input', text: `pritam@os:~/workspace$ inspect ${activeFile.name}` }];
+    if (activeFile.name === 'projects.json') {
+      PORTFOLIO_PROJECTS.forEach((p, i) => lines.push({ type: 'success', text: `[${i + 1}] ${p.name} (${p.status}) — ${p.tech.join(', ')}` }));
     } else if (activeFile.name === 'skills.md') {
-      PORTFOLIO_SKILLS.forEach((s) => {
-        lines.push({ type: 'output', text: `• ${s.name.padEnd(28, ' ')} [${'#'.repeat(Math.round(s.level / 10))}${'-'.repeat(10 - Math.round(s.level / 10))}] ${s.level}%` });
-      });
-    } else if (activeFile.name === 'contact.sh') {
-      lines.push({ type: 'success', text: `Email: ${PORTFOLIO_PROFILE.email}` });
-      lines.push({ type: 'output', text: `GitHub: ${PORTFOLIO_PROFILE.github}` });
-      lines.push({ type: 'output', text: `LinkedIn: ${PORTFOLIO_PROFILE.linkedin}` });
+      PORTFOLIO_SKILLS.forEach((s) => lines.push({ type: 'output', text: `• ${s.name.padEnd(28, ' ')} ${s.level}%` }));
     } else if (activeFile.name.endsWith('.java')) {
-      lines.push({ type: 'info', text: '[INFO] Compiling AlumniController.java...' });
-      lines.push({ type: 'success', text: '[OK] Spring Boot REST Endpoint /api/v1/network/match active on :8080' });
+      lines.push({ type: 'info', text: '[INFO] Spring Boot Controller syntax verified.' });
+      lines.push({ type: 'success', text: '[OK] Endpoint /api/v1/network/match ready.' });
     } else if (activeFile.name.endsWith('.sql')) {
       lines.push({ type: 'info', text: '[PSQL] Validating init_schema.sql...' });
       lines.push({ type: 'success', text: '[OK] Table land_records & index idx_mauza_plot verified.' });
     } else {
       lines.push({ type: 'success', text: `[Next.js] ${activeFile.name} compiled cleanly (0 errors).` });
     }
-
     setTermHistory((prev) => [...prev, ...lines]);
-    setOutputLogs((prev) => [...prev, `[Run ${new Date().toLocaleTimeString()}] Executed ${activeFile.name} cleanly.`]);
   };
 
   const executeTerminalCommand = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
-
     setCmdHistory((prev) => [trimmed, ...prev].slice(0, 50));
     setCmdHistIdx(-1);
 
@@ -176,83 +369,51 @@ export default function CodeViewer() {
       setTermHistory([{ type: 'info', text: 'Console cleared.' }]);
       return;
     } else if (lowerCmd === 'help') {
-      newLines.push({ type: 'info', text: 'Available commands:' });
-      newLines.push({ type: 'output', text: '  help             Show this command reference' });
-      newLines.push({ type: 'output', text: '  ls               List workspace files' });
-      newLines.push({ type: 'output', text: '  cat <file>       Print file contents (e.g. cat about.js)' });
-      newLines.push({ type: 'output', text: '  open <file|app>  Open file in editor or launch OS app' });
-      newLines.push({ type: 'output', text: '  whoami           Show developer profile' });
-      newLines.push({ type: 'output', text: '  projects         List featured deployments' });
-      newLines.push({ type: 'output', text: '  skills           List technical stack' });
-      newLines.push({ type: 'output', text: '  contact          Show contact channels' });
-      newLines.push({ type: 'output', text: '  node <expr>      Evaluate JavaScript (e.g. node 21 * 2)' });
-      newLines.push({ type: 'output', text: '  echo <text>      Print text to console' });
-      newLines.push({ type: 'output', text: '  date | pwd       Print current date or working directory' });
+      newLines.push({ type: 'info', text: 'Commands: help | ls | cat <file> | open <file|app> | run | node <expr> | whoami | projects | skills | clear' });
+    } else if (lowerCmd === 'run') {
+      setTermHistory((prev) => [...prev, ...newLines]);
+      handleRunActiveFile();
+      return;
     } else if (lowerCmd === 'whoami') {
       newLines.push({ type: 'success', text: `${PORTFOLIO_PROFILE.name} — ${PORTFOLIO_PROFILE.role} (${PORTFOLIO_PROFILE.location})` });
-    } else if (lowerCmd === 'pwd') {
-      newLines.push({ type: 'output', text: '/home/pritam/workspace/portfolio' });
-    } else if (lowerCmd === 'date') {
-      newLines.push({ type: 'output', text: new Date().toString() });
-    } else if (lowerCmd === 'echo') {
-      newLines.push({ type: 'output', text: arg });
     } else if (lowerCmd === 'ls') {
-      newLines.push({ type: 'output', text: allFiles.map((f) => f.name).join('   ') });
+      newLines.push({ type: 'output', text: files.map((f) => f.name).join('   ') });
     } else if (lowerCmd === 'cat') {
-      const target = allFiles.find((f) => f.name.toLowerCase() === arg.toLowerCase());
-      if (target) {
-        target.content.split('\n').forEach((line) => newLines.push({ type: 'output', text: line }));
-      } else {
-        newLines.push({ type: 'error', text: `cat: ${arg || '<missing>'}: No such file. Try: ${allFiles.map((f) => f.name).join(', ')}` });
-      }
+      const target = files.find((f) => f.name.toLowerCase() === arg.toLowerCase());
+      if (target) target.content.split('\n').forEach((line) => newLines.push({ type: 'output', text: line }));
+      else newLines.push({ type: 'error', text: `cat: ${arg || '<missing>'}: No such file.` });
     } else if (lowerCmd === 'projects') {
-      PORTFOLIO_PROJECTS.forEach((p, idx) => {
-        newLines.push({ type: 'success', text: `${idx + 1}. ${p.name} [${p.status}]` });
-        newLines.push({ type: 'output', text: `   ${p.summary}` });
-        newLines.push({ type: 'info', text: `   Stack: ${p.tech.join(', ')} | ${p.url}` });
-      });
+      PORTFOLIO_PROJECTS.forEach((p, idx) => newLines.push({ type: 'success', text: `${idx + 1}. ${p.name} [${p.status}] — ${p.tech.join(', ')}` }));
     } else if (lowerCmd === 'skills') {
-      PORTFOLIO_SKILLS.forEach((s) => {
-        newLines.push({ type: 'output', text: `${s.category.padEnd(13, ' ')} | ${s.name} (${s.level}%)` });
-      });
-    } else if (lowerCmd === 'contact') {
-      newLines.push({ type: 'success', text: `Email: ${PORTFOLIO_PROFILE.email}` });
-      newLines.push({ type: 'output', text: `GitHub: ${PORTFOLIO_PROFILE.github}` });
-      newLines.push({ type: 'output', text: `LinkedIn: ${PORTFOLIO_PROFILE.linkedin}` });
+      PORTFOLIO_SKILLS.forEach((s) => newLines.push({ type: 'output', text: `${s.category.padEnd(13, ' ')} | ${s.name} (${s.level}%)` }));
     } else if (lowerCmd === 'node' || lowerCmd === 'js') {
-      if (!arg) {
-        newLines.push({ type: 'error', text: 'Usage: node <expression>  (e.g. node portfolio.projects.length)' });
-      } else {
+      if (!arg) newLines.push({ type: 'error', text: 'Usage: node <expression>' });
+      else {
         const res = safeEvaluateJS(arg);
         res.output.forEach((o) => newLines.push({ type: 'success', text: o }));
-        if (res.error) newLines.push({ type: 'error', text: `Syntax/Runtime Error: ${res.error}` });
+        if (res.error) newLines.push({ type: 'error', text: res.error });
       }
     } else if (lowerCmd === 'open') {
-      const fileMatch = allFiles.find((f) => f.name.toLowerCase() === arg.toLowerCase());
+      const fileMatch = files.find((f) => f.name.toLowerCase() === arg.toLowerCase());
       if (fileMatch) {
-        handleOpenFile(fileMatch);
-        newLines.push({ type: 'success', text: `Opened ${fileMatch.name} in editor.` });
+        handleOpenFile(fileMatch.id);
+        newLines.push({ type: 'success', text: `Opened ${fileMatch.name} in Monaco Editor.` });
       } else if (arg) {
         window.dispatchEvent(new CustomEvent('launch-app', { detail: arg.toLowerCase() }));
-        newLines.push({ type: 'success', text: `Dispatched OS launch request for '${arg}'.` });
-      } else {
-        newLines.push({ type: 'error', text: 'Usage: open <filename | appId>' });
       }
     } else {
-      newLines.push({ type: 'error', text: `zsh: command not found: ${cmd}. Type "help" for available commands.` });
+      newLines.push({ type: 'error', text: `zsh: command not found: ${cmd}. Type "help".` });
     }
 
     setTermHistory((prev) => [...prev, ...newLines]);
   };
 
   const handleTermKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowUp') {
+    if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
       e.preventDefault();
-      if (cmdHistory.length > 0) {
-        const nextIdx = Math.min(cmdHistory.length - 1, cmdHistIdx + 1);
-        setCmdHistIdx(nextIdx);
-        setTermInput(cmdHistory[nextIdx]);
-      }
+      const nextIdx = Math.min(cmdHistory.length - 1, cmdHistIdx + 1);
+      setCmdHistIdx(nextIdx);
+      setTermInput(cmdHistory[nextIdx]);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (cmdHistIdx > 0) {
@@ -262,13 +423,6 @@ export default function CodeViewer() {
       } else {
         setCmdHistIdx(-1);
         setTermInput('');
-      }
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      const parts = termInput.split(/\s+/);
-      if (parts.length === 2 && (parts[0] === 'cat' || parts[0] === 'open')) {
-        const match = allFiles.find((f) => f.name.toLowerCase().startsWith(parts[1].toLowerCase()));
-        if (match) setTermInput(`${parts[0]} ${match.name}`);
       }
     }
   };
@@ -280,13 +434,11 @@ export default function CodeViewer() {
       setCopiedCode(true);
       notifyOS('VS Code', `Copied ${activeFile.name} to clipboard`, 'success');
       setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      // Clipboard blocked
-    }
+    } catch { /* ignore */ }
   };
 
   const searchMatches = searchQuery.trim()
-    ? allFiles.filter(
+    ? files.filter(
         (f) =>
           f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           f.content.toLowerCase().includes(searchQuery.toLowerCase())
@@ -295,9 +447,8 @@ export default function CodeViewer() {
 
   return (
     <div className="w-full h-full flex flex-col bg-[#1e1e1e] text-[#cccccc] font-sans overflow-hidden select-none relative">
-      {/* --- TOP ROW: Activity Bar + Explorer + Editor --- */}
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* 1. Activity Bar */}
+      <div className="flex-1 flex overflow-hidden relative min-h-0">
+        {/* Activity Bar */}
         <div className="hidden md:flex w-12 bg-[#333333] flex-col items-center py-4 shrink-0 border-r border-[#252526] gap-5">
           <button
             onClick={() => {
@@ -307,7 +458,7 @@ export default function CodeViewer() {
             title="Explorer"
             className={`transition-colors ${sidebarOpen && activityTab === 'explorer' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
           >
-            <LayoutPanelLeft size={22} />
+            <LayoutPanelLeft size={21} />
           </button>
           <button
             onClick={() => {
@@ -317,7 +468,7 @@ export default function CodeViewer() {
             title="Search Workspace"
             className={`transition-colors ${sidebarOpen && activityTab === 'search' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
           >
-            <Search size={21} />
+            <Search size={20} />
           </button>
           <button
             onClick={() => {
@@ -327,24 +478,25 @@ export default function CodeViewer() {
             title="Source Control"
             className={`transition-colors ${sidebarOpen && activityTab === 'git' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
           >
-            <GitBranch size={21} />
+            <GitBranch size={20} />
           </button>
           <button
             onClick={handleRunActiveFile}
-            title="Run Active File"
-            className="text-emerald-400 hover:text-emerald-300 transition-colors"
+            disabled={isRunning}
+            title="Run Active File (Piston API)"
+            className="text-emerald-400 hover:text-emerald-300 disabled:opacity-40 transition-colors"
           >
-            <Play size={21} />
+            {isRunning ? <Loader2 size={20} className="animate-spin" /> : <Play size={20} />}
           </button>
         </div>
 
-        {/* 2. Sidebar */}
+        {/* Sidebar */}
         <div
-          className={`absolute md:relative z-20 h-full w-64 md:w-60 bg-[#252526] shadow-2xl md:shadow-none flex flex-col shrink-0 transition-transform duration-300 ease-in-out ${
+          className={`absolute md:relative z-20 h-full w-64 md:w-56 bg-[#252526] shadow-2xl md:shadow-none flex flex-col shrink-0 transition-transform duration-300 ease-in-out ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full md:hidden'
           }`}
         >
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#2d2d2d]">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#2d2d2d]">
             <div className="text-[11px] font-semibold tracking-wider uppercase text-zinc-400">
               {activityTab === 'explorer' ? 'Explorer' : activityTab === 'search' ? 'Search' : 'Source Control'}
             </div>
@@ -356,33 +508,37 @@ export default function CodeViewer() {
           {activityTab === 'explorer' && (
             <>
               <div className="flex items-center text-xs font-bold px-2 py-1.5 bg-[#37373d]/50">
-                <ChevronDown size={14} className="mr-1" /> PRITAM_PORTFOLIO
+                <ChevronDown size={14} className="mr-1" /> PRITAM_WORKSPACE
               </div>
-              <div className="flex flex-col flex-1 overflow-y-auto [scrollbar-width:none] py-1">
-                {folders.map((folder) => (
-                  <div key={folder.folder}>
-                    <div
-                      onClick={() => toggleFolder(folder.folder)}
-                      className="flex items-center px-3 py-1.5 text-[12px] cursor-pointer hover:bg-[#2a2d2e] text-zinc-300 font-medium"
-                    >
-                      {folder.isOpen ? <ChevronDown size={14} className="mr-1 shrink-0" /> : <ChevronRight size={14} className="mr-1 shrink-0" />}
-                      <span className="truncate">{folder.folder}</span>
+              <div className="flex flex-col flex-1 overflow-y-auto mac-scrollbar py-1">
+                {folders.map((folder) => {
+                  const isOpen = openFolderMap[folder] ?? false;
+                  const folderFiles = files.filter((f) => f.folder === folder);
+                  return (
+                    <div key={folder}>
+                      <div
+                        onClick={() => setOpenFolderMap((p) => ({ ...p, [folder]: !isOpen }))}
+                        className="flex items-center px-3 py-1.5 text-[12px] cursor-pointer hover:bg-[#2a2d2e] text-zinc-300 font-medium"
+                      >
+                        {isOpen ? <ChevronDown size={14} className="mr-1 shrink-0" /> : <ChevronRight size={14} className="mr-1 shrink-0" />}
+                        <span className="truncate">{folder}</span>
+                      </div>
+                      {isOpen &&
+                        folderFiles.map((file) => (
+                          <div
+                            key={file.id}
+                            onClick={() => handleOpenFile(file.id)}
+                            className={`flex items-center pl-8 pr-3 py-1.5 text-[12px] cursor-pointer transition-colors ${
+                              activeFileId === file.id ? 'bg-[#37373d] text-white' : 'hover:bg-[#2a2d2e] text-zinc-400'
+                            }`}
+                          >
+                            <file.icon size={14} className={`${file.color} mr-2 shrink-0`} />
+                            <span className="truncate">{file.name}</span>
+                          </div>
+                        ))}
                     </div>
-                    {folder.isOpen &&
-                      folder.files.map((file) => (
-                        <div
-                          key={file.id}
-                          onClick={() => handleOpenFile(file)}
-                          className={`flex items-center pl-8 pr-3 py-1.5 text-[12px] cursor-pointer transition-colors ${
-                            activeFileId === file.id ? 'bg-[#37373d] text-white' : 'hover:bg-[#2a2d2e] text-zinc-400'
-                          }`}
-                        >
-                          <file.icon size={14} className={`${file.color} mr-2 shrink-0`} />
-                          <span className="truncate">{file.name}</span>
-                        </div>
-                      ))}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
@@ -397,69 +553,48 @@ export default function CodeViewer() {
                 className="w-full bg-[#3c3c3c] border border-[#4c4c4c] rounded px-2.5 py-1.5 text-xs text-white outline-none focus:border-blue-500 mb-3"
               />
               <div className="flex-1 overflow-y-auto space-y-1.5">
-                {searchQuery.trim() === '' ? (
-                  <p className="text-[11px] text-zinc-500">Type a keyword like "Spring", "PostgreSQL", or "React".</p>
-                ) : searchMatches.length === 0 ? (
-                  <p className="text-[11px] text-zinc-500">No matches found.</p>
-                ) : (
-                  searchMatches.map((file) => (
-                    <button
-                      key={file.id}
-                      onClick={() => handleOpenFile(file)}
-                      className="w-full text-left p-2 rounded bg-[#2d2d30] hover:bg-[#37373d] transition-colors"
-                    >
-                      <div className="text-xs font-medium text-white flex items-center gap-1.5">
-                        <file.icon size={13} className={file.color} /> {file.name}
-                      </div>
-                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">{file.folder}</div>
-                    </button>
-                  ))
-                )}
+                {searchMatches.map((file) => (
+                  <button key={file.id} onClick={() => handleOpenFile(file.id)} className="w-full text-left p-2 rounded bg-[#2d2d30] hover:bg-[#37373d]">
+                    <div className="text-xs font-medium text-white flex items-center gap-1.5">
+                      <file.icon size={13} className={file.color} /> {file.name}
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate mt-0.5">{file.folder}</div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
           {activityTab === 'git' && (
-            <div className="p-3 flex flex-col flex-1 overflow-y-auto space-y-4">
+            <div className="p-3 flex flex-col flex-1 overflow-y-auto space-y-3">
               <div className="bg-[#1e1e1e] border border-[#333] rounded p-2.5 text-xs">
                 <div className="text-emerald-400 font-semibold flex items-center gap-1.5">
                   <GitBranch size={13} /> Branch: main
                 </div>
-                <div className="text-[11px] text-zinc-400 mt-1">Working tree clean • synced with origin</div>
+                <div className="text-[11px] text-zinc-400 mt-1">Monaco + Piston API integrated</div>
               </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-2">Recent Commits</div>
-                <div className="space-y-2">
-                  {COMMITS.map((c) => (
-                    <div key={c.hash} className="p-2 rounded bg-[#2d2d30] text-[11px]">
-                      <div className="text-zinc-200 font-medium leading-snug">{c.msg}</div>
-                      <div className="text-zinc-500 font-mono text-[10px] mt-1">{c.hash} • {c.time}</div>
-                    </div>
-                  ))}
+              {COMMITS.map((c) => (
+                <div key={c.hash} className="p-2 rounded bg-[#2d2d30] text-[11px]">
+                  <div className="text-zinc-200 font-medium">{c.msg}</div>
+                  <div className="text-zinc-500 font-mono text-[10px] mt-1">{c.hash} • {c.time}</div>
                 </div>
-              </div>
+              ))}
             </div>
           )}
         </div>
 
-        {sidebarOpen && (
-          <div className="md:hidden absolute inset-0 bg-black/50 z-10" onClick={() => setSidebarOpen(false)}></div>
-        )}
-
-        {/* 3. Main Editor Area */}
+        {/* Main Editor */}
         <div className="flex-1 flex flex-col min-w-0 bg-[#1e1e1e] w-full">
-          {/* Tabs */}
           <div className="flex items-center justify-between bg-[#252526] border-b border-[#2d2d2d] shrink-0">
             <div className="flex items-center overflow-x-auto [scrollbar-width:none] min-w-0">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="md:hidden p-3 text-zinc-400 hover:text-white shrink-0 border-r border-[#2d2d2d]"
-              >
+              <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2.5 text-zinc-400 hover:text-white shrink-0 border-r border-[#2d2d2d]">
                 <Menu size={16} />
               </button>
 
-              {openFiles.length > 0 ? (
-                openFiles.map((file) => (
+              {openFileIds.map((fid) => {
+                const file = files.find((f) => f.id === fid);
+                if (!file) return null;
+                return (
                   <div
                     key={file.id}
                     onClick={() => { setActiveFileId(file.id); setActiveLine(1); }}
@@ -469,86 +604,79 @@ export default function CodeViewer() {
                         : 'bg-[#2d2d2d] border-t-transparent text-zinc-400 hover:bg-[#1e1e1e]/50'
                     }`}
                   >
-                    <file.icon size={14} className={`${file.color} mr-2 shrink-0`} />
-                    <span className="mr-3 truncate max-w-[110px] sm:max-w-[200px]">{file.name}</span>
+                    <file.icon size={13} className={`${file.color} mr-2 shrink-0`} />
+                    <span className="mr-2.5 truncate max-w-[140px]">{file.name}</span>
                     <X
-                      size={14}
+                      size={13}
                       onClick={(e) => handleCloseFile(e, file.id)}
-                      className={`hover:bg-white/10 rounded-sm p-0.5 shrink-0 ${
-                        activeFileId === file.id ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'
-                      }`}
+                      className="hover:bg-white/10 rounded-sm p-0.5 shrink-0 opacity-70 group-hover:opacity-100"
                     />
                   </div>
-                ))
-              ) : (
-                <div className="h-[38px]"></div>
-              )}
+                );
+              })}
             </div>
 
             {activeFile && (
               <div className="flex items-center gap-1 pr-2 shrink-0">
                 <button
                   onClick={handleRunActiveFile}
-                  className="flex items-center gap-1 px-2 py-1 rounded text-[11px] bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 transition-colors"
-                  title="Run File in Integrated Console"
+                  disabled={isRunning}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white transition-colors"
+                  title="Execute via Piston API"
                 >
-                  <Play size={11} /> <span className="hidden sm:inline">Run</span>
+                  {isRunning ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />}
+                  <span>{isRunning ? 'Running...' : 'Run'}</span>
                 </button>
-                <button
-                  onClick={copyActiveCode}
-                  className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
-                  title="Copy File Content"
-                >
+                <button onClick={resetActiveFile} className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Reset Starter Code">
+                  <RotateCcw size={13} />
+                </button>
+                <button onClick={copyActiveCode} className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Copy File Content">
                   {copiedCode ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
                 </button>
               </div>
             )}
           </div>
 
-          {/* Code View */}
-          <div className="flex-1 overflow-auto bg-[#1e1e1e] relative mac-scrollbar">
+          <div className="flex-1 min-h-0 relative bg-[#1e1e1e]">
             {activeFile ? (
-              <div className="flex p-4 font-mono text-[11px] sm:text-[13px] leading-relaxed select-text min-w-max">
-                <div className="flex flex-col text-right pr-4 sm:pr-6 select-none border-r border-[#404040] text-[#858585]">
-                  {activeFile.content.split('\n').map((_, i) => (
-                    <span
-                      key={i}
-                      className={`min-w-[1.5rem] ${activeLine === i + 1 ? 'text-zinc-200 font-semibold' : ''}`}
-                    >
-                      {i + 1}
-                    </span>
-                  ))}
-                </div>
-                <div className="pl-4 sm:pl-6 whitespace-pre">
-                  {activeFile.content.split('\n').map((line, i) => (
-                    <div
-                      key={i}
-                      onClick={() => setActiveLine(i + 1)}
-                      className={`min-w-full px-1 rounded ${activeLine === i + 1 ? 'bg-white/[0.04]' : ''}`}
-                      dangerouslySetInnerHTML={{ __html: highlightCode(line) || '&#8203;' }}
-                    />
-                  ))}
-                </div>
-              </div>
+              <MonacoEditor
+                height="100%"
+                language={activeFile.monacoLang}
+                value={activeFile.content}
+                theme={isLightTheme ? 'vs' : 'vs-dark'}
+                onChange={updateActiveContent}
+                onMount={(editor) => {
+                  editor.onDidChangeCursorPosition((e) => setActiveLine(e.position.lineNumber));
+                }}
+                options={{
+                  minimap: { enabled: false },
+                  fontSize: 13,
+                  lineNumbers: 'on',
+                  scrollBeyondLastLine: false,
+                  automaticLayout: true,
+                  tabSize: 4,
+                  padding: { top: 10 },
+                }}
+              />
             ) : (
-              <div className="flex h-full items-center justify-center p-8 text-center text-zinc-500">
-                <p>No active file. Open a file from the Explorer sidebar.</p>
+              <div className="flex h-full items-center justify-center p-8 text-center text-zinc-500 text-xs">
+                No active file. Open a file from the Explorer sidebar.
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {/* --- INTEGRATED TERMINAL (BOTTOM PANEL) --- */}
+      {/* Integrated Terminal / Output / Stdin */}
       {terminalOpen && (
         <div className="h-44 sm:h-52 bg-[#1a1a1a] border-t border-[#404040] flex flex-col shrink-0">
           <div className="flex items-center justify-between px-4 pt-2 border-b border-[#2c2c2c] shrink-0">
             <div className="flex gap-5 text-[10px] sm:text-[11px] uppercase tracking-wider font-semibold">
               <button
-                onClick={() => setBottomTab('problems')}
-                className={`pb-1.5 transition-colors ${bottomTab === 'problems' ? 'text-white border-b-2 border-blue-500' : 'text-zinc-500 hover:text-zinc-300'}`}
+                onClick={() => { setBottomTab('terminal'); setTimeout(() => termInputRef.current?.focus(), 50); }}
+                className={`pb-1.5 transition-colors ${bottomTab === 'terminal' ? 'text-white border-b-2 border-blue-500' : 'text-zinc-500 hover:text-zinc-300'}`}
               >
-                Problems (0)
+                Terminal
               </button>
               <button
                 onClick={() => setBottomTab('output')}
@@ -557,10 +685,10 @@ export default function CodeViewer() {
                 Output
               </button>
               <button
-                onClick={() => { setBottomTab('terminal'); setTimeout(() => termInputRef.current?.focus(), 50); }}
-                className={`pb-1.5 transition-colors ${bottomTab === 'terminal' ? 'text-white border-b-2 border-blue-500' : 'text-zinc-500 hover:text-zinc-300'}`}
+                onClick={() => setBottomTab('stdin')}
+                className={`pb-1.5 transition-colors ${bottomTab === 'stdin' ? 'text-white border-b-2 border-blue-500' : 'text-zinc-500 hover:text-zinc-300'}`}
               >
-                Terminal
+                Stdin
               </button>
             </div>
             <X size={14} className="text-zinc-400 hover:text-white cursor-pointer shrink-0 mb-1" onClick={() => setTerminalOpen(false)} />
@@ -571,15 +699,21 @@ export default function CodeViewer() {
             onClick={() => { if (bottomTab === 'terminal') termInputRef.current?.focus(); }}
             className="flex-1 p-3 sm:px-4 font-mono text-[11px] sm:text-[12px] overflow-y-auto mac-scrollbar select-text"
           >
-            {bottomTab === 'problems' && (
-              <div className="text-emerald-400">No problems have been detected in the workspace.</div>
-            )}
-
             {bottomTab === 'output' && (
               <div className="space-y-1 text-zinc-400">
-                {outputLogs.map((log, idx) => (
-                  <div key={idx}>{log}</div>
-                ))}
+                {outputLogs.map((log, idx) => <div key={idx}>{log}</div>)}
+              </div>
+            )}
+
+            {bottomTab === 'stdin' && (
+              <div className="h-full flex flex-col gap-1.5">
+                <div className="text-[11px] text-zinc-400">Standard Input (passed to Piston runtime on Run):</div>
+                <textarea
+                  value={stdinValue}
+                  onChange={(e) => setStdinValue(e.target.value)}
+                  placeholder="Enter stdin lines here..."
+                  className="flex-1 bg-[#111] border border-[#333] rounded p-2 text-xs text-zinc-100 outline-none resize-none"
+                />
               </div>
             )}
 
@@ -592,12 +726,12 @@ export default function CodeViewer() {
                       line.type === 'input'
                         ? 'text-zinc-400'
                         : line.type === 'success'
-                          ? 'text-emerald-400'
-                          : line.type === 'error'
-                            ? 'text-red-400'
-                            : line.type === 'info'
-                              ? 'text-sky-400'
-                              : 'text-zinc-200'
+                        ? 'text-emerald-400'
+                        : line.type === 'error'
+                        ? 'text-red-400'
+                        : line.type === 'info'
+                        ? 'text-sky-400'
+                        : 'text-zinc-200'
                     }`}
                   >
                     {line.text}
@@ -618,7 +752,7 @@ export default function CodeViewer() {
                     value={termInput}
                     onChange={(e) => setTermInput(e.target.value)}
                     onKeyDown={handleTermKeyDown}
-                    placeholder="Type 'help', 'ls', 'cat about.js', or 'node 2+2'..."
+                    placeholder="Type 'run', 'help', 'ls', or 'node 2+2'..."
                     spellCheck={false}
                     autoComplete="off"
                     className="flex-1 bg-transparent border-none outline-none text-zinc-100 placeholder:text-zinc-600 min-w-0"
@@ -630,31 +764,19 @@ export default function CodeViewer() {
         </div>
       )}
 
-      {/* --- STATUS BAR --- */}
-      <div className="h-6 bg-[#007acc] text-white flex items-center justify-between px-2 sm:px-3 text-[10px] sm:text-[11px] font-medium shrink-0 overflow-x-auto [scrollbar-width:none]">
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="h-6 bg-[#007acc] text-white flex items-center justify-between px-2 sm:px-3 text-[10px] sm:text-[11px] font-medium shrink-0">
+        <div className="flex items-center gap-3">
           <button onClick={() => { setActivityTab('git'); setSidebarOpen(true); }} className="flex items-center gap-1 hover:bg-white/20 px-1.5 rounded">
             <GitBranch size={12} /> main*
           </button>
-          <button onClick={() => notifyOS('VS Code', 'Workspace synchronized with portfolio repository', 'info')} className="items-center gap-1 hover:bg-white/20 px-1.5 rounded hidden sm:flex">
-            <RefreshCw size={11} /> synced
-          </button>
-          <button
-            onClick={() => { setTerminalOpen(true); setBottomTab('problems'); }}
-            className="flex items-center gap-1 hover:bg-white/20 px-1.5 rounded"
-          >
-            <XCircle size={11} /> 0 <AlertTriangle size={11} /> 0
-          </button>
+          <span className="hidden sm:flex items-center gap-1 opacity-90"><RefreshCw size={11} /> Piston v2 Ready</span>
+          <span className="flex items-center gap-1 opacity-90"><XCircle size={11} /> 0 <AlertTriangle size={11} /> 0</span>
         </div>
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-          <div className="px-1 hidden sm:block">Ln {activeLine}, Col 1</div>
-          <div className="px-1 hidden sm:block">UTF-8</div>
-          <div className="px-1">{activeFile ? activeFile.lang : 'Ready'}</div>
-          <button
-            onClick={() => setTerminalOpen((prev) => !prev)}
-            className="flex items-center gap-1 hover:bg-white/20 px-1.5 rounded"
-            title="Toggle Integrated Terminal"
-          >
+        <div className="flex items-center gap-3">
+          <span className="hidden sm:inline">Ln {activeLine}, Col 1</span>
+          <span className="hidden sm:inline">UTF-8</span>
+          <span>{activeFile ? activeFile.lang : 'Ready'}</span>
+          <button onClick={() => setTerminalOpen((prev) => !prev)} className="flex items-center gap-1 hover:bg-white/20 px-1.5 rounded" title="Toggle Integrated Terminal">
             <TerminalSquare size={13} />
           </button>
         </div>

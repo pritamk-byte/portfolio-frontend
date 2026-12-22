@@ -2,8 +2,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Flag, Bomb, RotateCcw, ShieldAlert, Clock, Trophy } from 'lucide-react';
 
-const GRID_SIZE = 10;
-const MINES_COUNT = 15;
+type Difficulty = 'Easy' | 'Medium' | 'Hard';
+const DIFFICULTY_CONFIG: Record<Difficulty, { cols: number; rows: number; mines: number }> = {
+  Easy: { cols: 9, rows: 9, mines: 10 },
+  Medium: { cols: 10, rows: 10, mines: 15 },
+  Hard: { cols: 14, rows: 11, mines: 26 },
+};
+
 const BEST_TIME_KEY = 'pritam_os_sweeper_best';
 const WINS_KEY = 'pritam_os_sweeper_wins';
 
@@ -16,22 +21,24 @@ type Cell = {
   neighborMines: number;
 };
 
-const createEmptyBoard = (): Cell[][] =>
-  Array(GRID_SIZE)
+const createEmptyBoard = (cols: number, rows: number): Cell[][] =>
+  Array(rows)
     .fill(null)
     .map((_, y) =>
-      Array(GRID_SIZE)
+      Array(cols)
         .fill(null)
         .map((__, x) => ({ x, y, isMine: false, isRevealed: false, isFlagged: false, neighborMines: 0 }))
     );
 
-const plantMinesSafe = (board: Cell[][], safeX: number, safeY: number): Cell[][] => {
+const plantMinesSafe = (board: Cell[][], safeX: number, safeY: number, minesCount: number): Cell[][] => {
+  const rows = board.length;
+  const cols = board[0].length;
   const next = board.map((row) => row.map((c) => ({ ...c })));
   let planted = 0;
 
-  while (planted < MINES_COUNT) {
-    const rx = Math.floor(Math.random() * GRID_SIZE);
-    const ry = Math.floor(Math.random() * GRID_SIZE);
+  while (planted < minesCount) {
+    const rx = Math.floor(Math.random() * cols);
+    const ry = Math.floor(Math.random() * rows);
     const isNearFirstClick = Math.abs(rx - safeX) <= 1 && Math.abs(ry - safeY) <= 1;
     if (!next[ry][rx].isMine && !isNearFirstClick) {
       next[ry][rx].isMine = true;
@@ -39,13 +46,13 @@ const plantMinesSafe = (board: Cell[][], safeX: number, safeY: number): Cell[][]
     }
   }
 
-  for (let y = 0; y < GRID_SIZE; y++) {
-    for (let x = 0; x < GRID_SIZE; x++) {
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
       if (!next[y][x].isMine) {
         let count = 0;
         for (let dy = -1; dy <= 1; dy++) {
           for (let dx = -1; dx <= 1; dx++) {
-            if (y + dy >= 0 && y + dy < GRID_SIZE && x + dx >= 0 && x + dx < GRID_SIZE) {
+            if (y + dy >= 0 && y + dy < rows && x + dx >= 0 && x + dx < cols) {
               if (next[y + dy][x + dx].isMine) count++;
             }
           }
@@ -58,39 +65,38 @@ const plantMinesSafe = (board: Cell[][], safeX: number, safeY: number): Cell[][]
 };
 
 export default function CyberSweeper() {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Medium');
+  const cfg = DIFFICULTY_CONFIG[difficulty];
+
   const [board, setBoard] = useState<Cell[][]>([]);
   const [minesReady, setMinesReady] = useState(false);
   const [gameOver, setGameOver] = useState(false);
   const [win, setWin] = useState(false);
-  const [flagsLeft, setFlagsLeft] = useState(MINES_COUNT);
+  const [flagsLeft, setFlagsLeft] = useState(cfg.mines);
   const [flagMode, setFlagMode] = useState(false);
 
   const [elapsed, setElapsed] = useState(0);
   const [bestTime, setBestTime] = useState<number | null>(null);
   const [wins, setWins] = useState(0);
 
-  const initBoard = useCallback(() => {
-    setBoard(createEmptyBoard());
+  const initBoard = useCallback((diff: Difficulty = difficulty) => {
+    const c = DIFFICULTY_CONFIG[diff];
+    setBoard(createEmptyBoard(c.cols, c.rows));
     setMinesReady(false);
     setGameOver(false);
     setWin(false);
-    setFlagsLeft(MINES_COUNT);
+    setFlagsLeft(c.mines);
     setElapsed(0);
-  }, []);
+  }, [difficulty]);
 
   useEffect(() => {
-    initBoard();
-    const savedBest = localStorage.getItem(BEST_TIME_KEY);
-    if (savedBest) {
-      const b = parseInt(savedBest);
-      if (!isNaN(b)) setBestTime(b);
-    }
+    initBoard(difficulty);
+    const savedBest = localStorage.getItem(`${BEST_TIME_KEY}_${difficulty}`) || localStorage.getItem(BEST_TIME_KEY);
+    if (savedBest && !isNaN(parseInt(savedBest))) setBestTime(parseInt(savedBest));
+    else setBestTime(null);
     const savedWins = localStorage.getItem(WINS_KEY);
-    if (savedWins) {
-      const w = parseInt(savedWins);
-      if (!isNaN(w)) setWins(w);
-    }
-  }, [initBoard]);
+    if (savedWins && !isNaN(parseInt(savedWins))) setWins(parseInt(savedWins));
+  }, [difficulty, initBoard]);
 
   useEffect(() => {
     if (!minesReady || gameOver || win) return;
@@ -119,9 +125,11 @@ export default function CyberSweeper() {
     }
     if (board[y][x].isRevealed || board[y][x].isFlagged) return;
 
+    const rows = board.length;
+    const cols = board[0].length;
     let workingBoard = board.map((row) => row.map((c) => ({ ...c })));
     if (!minesReady) {
-      workingBoard = plantMinesSafe(workingBoard, x, y);
+      workingBoard = plantMinesSafe(workingBoard, x, y, cfg.mines);
       setMinesReady(true);
     }
 
@@ -137,7 +145,7 @@ export default function CyberSweeper() {
     }
 
     const floodFill = (cx: number, cy: number) => {
-      if (cx < 0 || cx >= GRID_SIZE || cy < 0 || cy >= GRID_SIZE) return;
+      if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) return;
       if (workingBoard[cy][cx].isRevealed || workingBoard[cy][cx].isFlagged) return;
       workingBoard[cy][cx].isRevealed = true;
       if (workingBoard[cy][cx].neighborMines === 0) {
@@ -164,14 +172,10 @@ export default function CyberSweeper() {
       localStorage.setItem(WINS_KEY, nextWins.toString());
       if (bestTime === null || elapsed < bestTime) {
         setBestTime(elapsed);
+        localStorage.setItem(`${BEST_TIME_KEY}_${difficulty}`, elapsed.toString());
         localStorage.setItem(BEST_TIME_KEY, elapsed.toString());
       }
     }
-  };
-
-  const toggleFlag = (e: React.MouseEvent, x: number, y: number) => {
-    e.preventDefault();
-    toggleFlagAt(x, y);
   };
 
   const getNumberColor = (num: number) => {
@@ -184,44 +188,50 @@ export default function CyberSweeper() {
 
   return (
     <div className="w-full h-full bg-[#111] flex flex-col items-center justify-center font-mono text-zinc-100 select-none p-4 overflow-y-auto">
-      {/* Header */}
-      <div className="w-full max-w-[360px] flex justify-between items-center mb-4">
+      <div className="w-full max-w-[440px] flex justify-between items-center mb-3">
         <div>
           <h2 className="text-red-500 font-bold tracking-widest uppercase flex items-center gap-2 text-sm sm:text-base">
-            <ShieldAlert size={18} /> Cyber Sweeper
+            <ShieldAlert size={18} /> Minesweeper
           </h2>
           <p className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-2">
             <span className="flex items-center gap-1"><Trophy size={10} className="text-amber-400" /> Wins: {wins}</span>
-            {bestTime !== null && <span>• Best: {bestTime}s</span>}
+            {bestTime !== null && <span>• Best ({difficulty}): {bestTime}s</span>}
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <div className="text-xs bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 rounded flex items-center gap-1.5">
             <Clock size={12} className="text-sky-400" /> {elapsed}s
           </div>
           <div className="text-xs bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 rounded flex items-center gap-1.5">
             <Flag size={12} className="text-red-500" /> {flagsLeft}
           </div>
-          <button
-            onClick={initBoard}
-            className="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-md transition-colors"
-            title="Restart Game"
-          >
+          <button onClick={() => initBoard(difficulty)} className="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-md transition-colors" title="Restart Game">
             <RotateCcw size={15} />
           </button>
         </div>
       </div>
 
-      {/* Board */}
+      <div className="flex gap-1.5 mb-3 bg-zinc-900 p-1 rounded-lg border border-zinc-800 text-[11px]">
+        {(['Easy', 'Medium', 'Hard'] as Difficulty[]).map((d) => (
+          <button
+            key={d}
+            onClick={() => setDifficulty(d)}
+            className={`px-3 py-1 rounded transition-colors ${difficulty === d ? 'bg-red-600 text-white font-semibold' : 'text-zinc-400 hover:text-white'}`}
+          >
+            {d}
+          </button>
+        ))}
+      </div>
+
       <div className="relative bg-black border border-white/10 rounded-xl p-2 shadow-2xl">
-        <div className="grid gap-[1px] bg-zinc-800 border border-zinc-700" style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, minmax(0, 1fr))` }}>
+        <div className="grid gap-[1px] bg-zinc-800 border border-zinc-700" style={{ gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))` }}>
           {board.map((row, y) =>
             row.map((cell, x) => (
               <div
                 key={`${x}-${y}`}
                 onClick={() => revealCell(x, y)}
-                onContextMenu={(e) => toggleFlag(e, x, y)}
-                className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-xs sm:text-sm font-bold cursor-pointer transition-colors duration-100 ${
+                onContextMenu={(e) => { e.preventDefault(); toggleFlagAt(x, y); }}
+                className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center text-xs font-bold cursor-pointer transition-colors duration-100 ${
                   cell.isRevealed
                     ? cell.isMine
                       ? 'bg-red-900/60'
@@ -229,11 +239,11 @@ export default function CyberSweeper() {
                     : 'bg-zinc-700 hover:bg-zinc-600 border-t border-l border-zinc-600'
                 }`}
               >
-                {cell.isRevealed && cell.isMine && <Bomb size={15} className="text-red-400" />}
+                {cell.isRevealed && cell.isMine && <Bomb size={14} className="text-red-400" />}
                 {cell.isRevealed && !cell.isMine && cell.neighborMines > 0 && (
                   <span className={getNumberColor(cell.neighborMines)}>{cell.neighborMines}</span>
                 )}
-                {!cell.isRevealed && cell.isFlagged && <Flag size={13} className="text-red-400" />}
+                {!cell.isRevealed && cell.isFlagged && <Flag size={12} className="text-red-400" />}
               </div>
             ))
           )}
@@ -243,15 +253,12 @@ export default function CyberSweeper() {
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center rounded-xl p-4">
             <div className="text-center">
               <div className={`font-bold text-xl mb-1 tracking-widest ${win ? 'text-emerald-400' : 'text-red-500'}`}>
-                {win ? 'SYSTEM SECURED' : 'GAME OVER'}
+                {win ? 'SECTOR CLEARED' : 'GAME OVER'}
               </div>
-              <div className="text-xs text-zinc-400 mb-5">
-                {win ? `Cleared in ${elapsed}s` : 'Corrupt sector detonated'}
+              <div className="text-xs text-zinc-400 mb-4">
+                {win ? `Cleared ${difficulty} in ${elapsed}s` : 'Mine detonated'}
               </div>
-              <button
-                onClick={initBoard}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg transition-colors flex items-center gap-2 mx-auto text-xs font-semibold"
-              >
+              <button onClick={() => initBoard(difficulty)} className="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg transition-colors flex items-center gap-2 mx-auto text-xs font-semibold">
                 <RotateCcw size={14} /> Play Again
               </button>
             </div>
@@ -259,8 +266,7 @@ export default function CyberSweeper() {
         )}
       </div>
 
-      {/* Controls & Flag Mode */}
-      <div className="mt-4 flex items-center gap-4 text-[11px] text-zinc-500">
+      <div className="mt-3 flex items-center gap-4 text-[11px] text-zinc-500">
         <button
           onClick={() => setFlagMode((f) => !f)}
           className={`flex items-center gap-1.5 px-3 py-1 rounded-full border transition-colors ${
@@ -269,8 +275,7 @@ export default function CyberSweeper() {
         >
           <Flag size={11} /> Flag Mode: {flagMode ? 'ON' : 'OFF'}
         </button>
-        <span className="hidden sm:inline">[ CLICK ] Reveal</span>
-        <span className="hidden sm:inline">[ RIGHT-CLICK ] Flag</span>
+        <span className="hidden sm:inline">[ CLICK ] Reveal • [ RIGHT-CLICK ] Flag</span>
       </div>
     </div>
   );

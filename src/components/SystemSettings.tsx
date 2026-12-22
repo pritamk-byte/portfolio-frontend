@@ -5,10 +5,12 @@ import {
   Check, Volume2, RotateCcw, Eye, EyeOff
 } from 'lucide-react';
 import { WALLPAPERS, notifyOS } from '@/lib/portfolioData';
+import { useOS } from '@/context/OSContext';
 
 type SettingsTab = 'appearance' | 'wallpaper' | 'dock' | 'displays' | 'about';
 
 export default function SystemSettings() {
+  const { lockIdleSeconds, setLockIdleSeconds } = useOS();
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [themeMode, setThemeMode] = useState<'Dark' | 'Light' | 'Midnight'>('Dark');
   const [desktopWpIdx, setDesktopWpIdx] = useState(0);
@@ -419,6 +421,22 @@ export default function SystemSettings() {
                   max={100}
                   value={volume}
                   onChange={(e) => updateVolume(parseInt(e.target.value))}
+                  className="w-full accent-blue-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">Lock Screen Screensaver Delay</span>
+                  <span className="text-xs font-mono opacity-70">{lockIdleSeconds}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={60}
+                  step={5}
+                  value={lockIdleSeconds}
+                  onChange={(e) => setLockIdleSeconds(parseInt(e.target.value))}
                   className="w-full accent-blue-500 cursor-pointer"
                 />
               </div>

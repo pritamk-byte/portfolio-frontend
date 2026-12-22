@@ -6,6 +6,7 @@ import {
   Crosshair, Palette, Code2, Camera, CloudSun, Settings, Layers, XCircle
 } from 'lucide-react';
 import { PORTFOLIO_SKILLS, PORTFOLIO_PROJECTS } from '@/lib/portfolioData';
+import { getAppById } from '@/lib/appRegistry';
 
 const APP_REGISTRY: Record<string, { name: string; cpu: number; ram: number; icon: any; color: string }> = {
   finder: { name: 'Finder', cpu: 1.2, ram: 85, icon: LayoutGrid, color: 'text-blue-400' },
@@ -75,7 +76,14 @@ export default function ActivityMonitor({
       });
 
       openAppsRef.current.forEach((appId) => {
-        const appData = APP_REGISTRY[appId] || { name: appId, cpu: 2.0, ram: 50, icon: Activity, color: 'text-zinc-400' };
+        const reg = getAppById(appId);
+        const appData = APP_REGISTRY[appId] || {
+          name: reg?.label || appId,
+          cpu: 2.2,
+          ram: 68,
+          icon: reg?.icon || Activity,
+          color: reg?.color || 'text-zinc-400',
+        };
         const jitterCpu = appData.cpu * (0.8 + Math.random() * 0.4);
         const jitterRam = appData.ram * (0.95 + Math.random() * 0.1);
         totalCpu += jitterCpu;
