@@ -1,7 +1,8 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { X, Minus, Maximize2, Check, Monitor, Folder, Bell } from 'lucide-react';
+import { X, Minus, Maximize2, Check, Monitor, Folder, Bell, Trash2 } from 'lucide-react';
 import { APP_REGISTRY, DEFAULT_PINNED_APPS, getAppById } from '@/lib/appRegistry';
+import { notifyOS } from '@/lib/portfolioData';
 import { useOS } from '@/context/OSContext';
 
 import NetworkApp from './NetworkApp';
@@ -401,6 +402,7 @@ export default function HUD() {
   const {
     installedAppIds,
     isAppInstalled,
+    uninstallApp,
     activeApp,
     setActiveApp,
     openApps,
@@ -818,36 +820,70 @@ export default function HUD() {
       </div>
 
       {/* Dock Context Menu */}
-      {dockContextMenu.show && dockContextMenu.appId && (
-        <div
-          className="fixed z-[9999] w-48 bg-os-window/95 backdrop-blur-3xl border border-os-border rounded-xl shadow-2xl py-1.5 text-[12px] font-sans text-os-text"
-          style={{ bottom: '90px', left: dockContextMenu.x }}
-        >
-          {dockContextMenu.appId !== 'launchpad' && dockContextMenu.appId !== 'github' && (
-            <button
-              className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
-              onClick={() => window.dispatchEvent(new CustomEvent('launch-app', { detail: dockContextMenu.appId }))}
-            >
-              {minimizedApps.includes(dockContextMenu.appId) ? 'Show Window' : 'Open'}
-            </button>
-          )}
-          {openApps.includes(dockContextMenu.appId) && (
-            <>
-              <button className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white" onClick={() => handleCloseApp(dockContextMenu.appId!)}>
-                Quit
-              </button>
-              <div className="h-px bg-os-border my-1"></div>
-            </>
-          )}
-          <button
-            className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex justify-between items-center"
-            onClick={() => togglePinApp(dockContextMenu.appId!)}
+      {dockContextMenu.show && dockContextMenu.appId && (() => {
+        const dockAppId = dockContextMenu.appId!;
+        const dockAppDef = getAppById(dockAppId);
+        const isOptionalDockApp = Boolean(dockAppDef && !dockAppDef.isCore);
+        return (
+          <div
+            className="fixed z-[9999] w-48 bg-os-window/95 backdrop-blur-3xl border border-os-border rounded-xl shadow-2xl py-1.5 text-[12px] font-sans text-os-text"
+            style={{ bottom: '90px', left: dockContextMenu.x }}
           >
-            <span>{pinnedApps.includes(dockContextMenu.appId) ? 'Remove from Dock' : 'Keep in Dock'}</span>
-            {pinnedApps.includes(dockContextMenu.appId) && <Check size={12} />}
-          </button>
-        </div>
-      )}
+            {dockAppId !== 'launchpad' && dockAppId !== 'github' && (
+              <button
+                className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
+                onClick={() => window.dispatchEvent(new CustomEvent('launch-app', { detail: dockAppId }))}
+              >
+                {minimizedApps.includes(dockAppId) ? 'Show Window' : 'Open'}
+              </button>
+            )}
+            {dockAppDef && (
+              <button
+                className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
+                onClick={() =>
+                  notifyOS(
+                    'Get Info',
+                    `${dockAppDef.title} (${dockAppDef.category}) • v${dockAppDef.version} • ${dockAppDef.sizeLabel} • ${dockAppDef.isCore ? 'Core App' : 'Optional'}`,
+                    'info'
+                  )
+                }
+              >
+                Get Info
+              </button>
+            )}
+            {openApps.includes(dockAppId) && (
+              <>
+                <button className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white" onClick={() => handleCloseApp(dockAppId)}>
+                  Quit
+                </button>
+                <div className="h-px bg-os-border my-1"></div>
+              </>
+            )}
+            <button
+              className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex justify-between items-center"
+              onClick={() => togglePinApp(dockAppId)}
+            >
+              <span>{pinnedApps.includes(dockAppId) ? 'Remove from Dock' : 'Keep in Dock'}</span>
+              {pinnedApps.includes(dockAppId) && <Check size={12} />}
+            </button>
+            {isOptionalDockApp && (
+              <>
+                <div className="h-px bg-os-border my-1"></div>
+                <button
+                  className="w-full text-left px-4 py-1.5 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-between"
+                  onClick={() => {
+                    setDockContextMenu({ show: false, x: 0, appId: null });
+                    uninstallApp(dockAppId);
+                  }}
+                >
+                  <span>Uninstall App</span>
+                  <Trash2 size={13} />
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Mobile Task Switcher */}
       {isMobile && openApps.length > 0 && (

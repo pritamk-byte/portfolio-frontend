@@ -5,6 +5,7 @@ import {
   Image as ImageIcon, Wifi, WifiOff, BatteryMedium, Loader2, ShoppingBag, Camera
 } from 'lucide-react';
 import { WALLPAPERS, notifyOS } from '@/lib/portfolioData';
+import { getAppById } from '@/lib/appRegistry';
 import { useOS } from '@/context/OSContext';
 
 const EXPIRATION_TIME_MS = 60 * 60 * 1000;
@@ -216,7 +217,7 @@ function DraggableIcon({
 }
 
 export default function Hero() {
-  const { installedApps, lockIdleSeconds, triggerScreenshot } = useOS();
+  const { installedApps, lockIdleSeconds, triggerScreenshot, uninstallApp } = useOS();
 
   const [progress, setProgress] = useState<number>(0);
   const [bootStage, setBootStage] = useState<'loading' | 'login' | 'desktop'>('loading');
@@ -735,29 +736,54 @@ export default function Hero() {
                   Empty Recycle Bin <Trash2 size={14} />
                 </button>
               </>
-            ) : contextMenu.targetId ? (
-              <>
-                <button onClick={() => launchApp(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">Open</button>
-                <button
-                  onClick={() => {
-                    const target = icons.find((i) => i.id === contextMenu.targetId);
-                    notifyOS('Get Info', `${target?.label || contextMenu.targetId} — Pritam_OS Application`, 'info');
-                  }}
-                  className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
-                >
-                  Get Info
-                </button>
-                {contextMenu.targetId.startsWith('folder-') && (
-                  <>
-                    <button onClick={() => setRenameTarget(contextMenu.targetId)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">Rename</button>
-                    <div className="h-px bg-os-border my-1"></div>
-                    <button onClick={() => handleDeleteFolder(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-between">
-                      Move to Trash <Trash2 size={14} />
-                    </button>
-                  </>
-                )}
-              </>
-            ) : (
+            ) : contextMenu.targetId ? (() => {
+              const targetApp = getAppById(contextMenu.targetId!);
+              const isOptionalApp = Boolean(targetApp && !targetApp.isCore);
+              return (
+                <>
+                  <button onClick={() => launchApp(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">
+                    Open
+                  </button>
+                  <button
+                    onClick={() => {
+                      const target = icons.find((i) => i.id === contextMenu.targetId);
+                      const infoDetail = targetApp
+                        ? `${targetApp.title} (${targetApp.category}) • v${targetApp.version} • ${targetApp.sizeLabel} • ${targetApp.isCore ? 'Core App' : 'Optional'}`
+                        : `${target?.label || contextMenu.targetId} — Desktop Folder`;
+                      notifyOS('Get Info', infoDetail, 'info');
+                    }}
+                    className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white"
+                  >
+                    Get Info
+                  </button>
+                  {isOptionalApp && (
+                    <>
+                      <div className="h-px bg-os-border my-1"></div>
+                      <button
+                        onClick={() => {
+                          const id = contextMenu.targetId!;
+                          if (selectedIcon === id) setSelectedIcon(null);
+                          setContextMenu({ show: false, x: 0, y: 0, targetId: null });
+                          uninstallApp(id);
+                        }}
+                        className="w-full text-left px-4 py-1.5 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-between"
+                      >
+                        Uninstall App <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                  {contextMenu.targetId.startsWith('folder-') && (
+                    <>
+                      <button onClick={() => setRenameTarget(contextMenu.targetId)} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">Rename</button>
+                      <div className="h-px bg-os-border my-1"></div>
+                      <button onClick={() => handleDeleteFolder(contextMenu.targetId!)} className="w-full text-left px-4 py-1.5 text-red-400 hover:bg-red-500 hover:text-white flex items-center justify-between">
+                        Move to Trash <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                </>
+              );
+            })() : (
               <>
                 <button onClick={createNewFolder} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white">New Folder</button>
                 <button onClick={() => launchApp('appstore')} className="w-full text-left px-4 py-1.5 hover:bg-[#0058d0] hover:text-white flex items-center gap-2">
