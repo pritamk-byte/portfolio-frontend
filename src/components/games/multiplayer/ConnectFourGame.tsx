@@ -121,7 +121,14 @@ export default function ConnectFourGame({
     return () => clearTimeout(timer);
   }, [isHost, st, activeTwo, updateRoom]);
 
-  if (!st) return null;
+  if (!st || !Array.isArray(st.board)) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0f1320] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Preparing Connect 4 board...</div>
+      </div>
+    );
+  }
 
   if (activeTwo.length < 2) {
     return (

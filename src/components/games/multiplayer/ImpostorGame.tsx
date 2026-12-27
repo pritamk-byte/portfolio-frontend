@@ -1,6 +1,18 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
-import { Eye, EyeOff, Send, Vote, RotateCcw, ShieldAlert, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Send,
+  Vote,
+  RotateCcw,
+  ShieldAlert,
+  ArrowLeft,
+  CheckCircle2,
+  Sparkles,
+  MessageSquare,
+  Fingerprint,
+} from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
 import { playSfx } from '@/lib/soundEffects';
@@ -59,7 +71,10 @@ export default function ImpostorGame({
   onBackToLobby,
   onOpenHelp,
 }: MultiplayerGameProps<ImpostorState>) {
-  const [hideWord, setHideWord] = useState(false);
+  const [peekRoundId, setPeekRoundId] = useState<number | null>(null);
+  const peekDownAtRef = useRef<number>(0);
+  const wasOpenOnDownRef = useRef(false);
+  const skipNextClickRef = useRef(false);
   const [hintInput, setHintInput] = useState('');
   const [chatInput, setChatInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -205,17 +220,18 @@ export default function ImpostorGame({
     }
   }, [isHost, state, room.players, updateRoom]);
 
-  if (!state) {
+  if (!state || !state.pair) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#121318] text-zinc-400 text-xs">
-        Assigning secret roles...
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0d1018] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-rose-400/30 border-t-rose-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Dealing secret roles...</div>
       </div>
     );
   }
 
   if (room.players.length < 2) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#11131a] text-zinc-100 p-6 text-center">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0d1018] text-zinc-100 p-6 text-center">
         <div className="text-lg font-extrabold text-amber-400">Match Ended — Players Left</div>
         <p className="text-xs text-zinc-400">Fewer than 2 players remain in the room.</p>
         <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
@@ -226,6 +242,7 @@ export default function ImpostorGame({
   }
 
   const isImpostor = playerId === state.impostorId;
+  const isRevealed = peekRoundId === state.roundId;
   const myWord = isImpostor ? (state.mrWhiteMode ? '(Blank — Mr. White!)' : state.pair.impostor) : state.pair.citizen;
   const currentTurnPlayer = room.players[state.turnIdx];
   const isMyHintTurn = state.phase === 'hints' && currentTurnPlayer?.id === playerId;
@@ -233,6 +250,15 @@ export default function ImpostorGame({
   const impostorPlayer = room.players.find((p) => p.id === state.impostorId);
   const eliminatedPlayer = room.players.find((p) => p.id === state.eliminatedId);
   const citizensWon = state.eliminatedId === state.impostorId;
+  const totalPlayers = room.players.length;
+  const voteCount = Object.keys(state.votes).length;
+  const phaseStep = state.phase === 'hints' ? 1 : state.phase === 'vote' ? 2 : 3;
+  const phasePct =
+    state.phase === 'hints'
+      ? Math.round((state.clues.length / Math.max(1, totalPlayers)) * 100)
+      : state.phase === 'vote'
+      ? Math.round((voteCount / Math.max(1, totalPlayers)) * 100)
+      : 100;
 
   const submitHint = (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,140 +346,297 @@ export default function ImpostorGame({
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#11131a] text-zinc-100 overflow-hidden select-none">
-      {/* Top Bar */}
-      <div className="px-4 py-2.5 bg-[#181b25] border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <button onClick={onBackToLobby} className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15">
-            <ArrowLeft size={14} />
-          </button>
-          <div>
-            <div className="text-xs font-bold flex items-center gap-1.5">
-              <ShieldAlert size={14} className="text-rose-400" />
-              Impostor / Undercover • Room {room.code}
+    <div className="w-full h-full flex flex-col bg-gradient-to-b from-[#0d1018] via-[#10131e] to-[#0a0c12] text-zinc-100 overflow-hidden select-none">
+      {/* Sleek Phase Banner */}
+      <div className="px-4 py-2.5 bg-[#131724]/95 border-b border-white/10 shrink-0 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={onBackToLobby}
+              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 transition-colors"
+            >
+              <ArrowLeft size={14} />
+            </button>
+            <div className="min-w-0">
+              <div className="text-xs font-bold flex items-center gap-1.5 truncate">
+                <ShieldAlert size={14} className="text-rose-400 shrink-0" />
+                <span className="truncate">Impostor • {room.code}</span>
+                <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-medium text-zinc-300">
+                  {state.pair.category}
+                </span>
+              </div>
             </div>
-            <div className="text-[10px] text-zinc-400 uppercase tracking-wider">
-              Phase: {state.phase === 'hints' ? '1-Word Hints' : state.phase === 'vote' ? 'Discuss & Vote' : 'Role Reveal'}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center gap-1 text-[10px] font-semibold">
+              {[
+                { step: 1, label: 'Clue Round' },
+                { step: 2, label: 'Vote' },
+                { step: 3, label: 'Reveal' },
+              ].map((s) => (
+                <span
+                  key={s.step}
+                  className={`px-2 py-0.5 rounded-full border transition-colors ${
+                    phaseStep === s.step
+                      ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                      : phaseStep > s.step
+                      ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                      : 'bg-white/5 border-white/10 text-zinc-500'
+                  }`}
+                >
+                  {s.step}. {s.label}
+                </span>
+              ))}
             </div>
+            <HowToPlayButton compact onClick={onOpenHelp} />
           </div>
         </div>
 
-        <HowToPlayButton compact onClick={onOpenHelp} />
+        <div className="flex items-center gap-2.5">
+          <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-300 rounded-full ${
+                state.phase === 'hints'
+                  ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                  : state.phase === 'vote'
+                  ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                  : 'bg-gradient-to-r from-emerald-400 to-teal-400'
+              }`}
+              style={{ width: `${Math.max(8, phasePct)}%` }}
+            />
+          </div>
+          <span className="text-[10px] font-semibold text-zinc-300 shrink-0">
+            {state.phase === 'hints'
+              ? `Clue Round • ${state.clues.length}/${totalPlayers}`
+              : state.phase === 'vote'
+              ? `Discussion & Voting • ${voteCount}/${totalPlayers}`
+              : 'Final Reveal'}
+          </span>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-3 gap-4 mac-scrollbar">
-        {/* Left: Secret Word Card & Clues */}
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-3.5 mac-scrollbar">
+        {/* Left: Secret Role Card + Clues & Player Ring */}
         <div className="md:col-span-2 flex flex-col gap-3 min-w-0">
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-500/15 via-slate-900 to-amber-500/10 border border-white/15 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[10px] uppercase tracking-wider text-zinc-400">Your Secret Word (Click eye to hide)</div>
-              <div className="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5 text-white">
-                {hideWord ? '•••••••' : myWord}
-              </div>
-              {!hideWord && state.phase === 'reveal' && (
-                <div className="text-[11px] text-amber-300 mt-1">
-                  Role: {isImpostor ? (state.mrWhiteMode ? 'Mr. White (Blank)' : 'Undercover Impostor') : 'Citizen'}
+          {/* Interactive Tap / Hold Secret Role Card (hidden synchronously every roundId) */}
+          <button
+            type="button"
+            onPointerDown={() => {
+              wasOpenOnDownRef.current = peekRoundId === state.roundId;
+              skipNextClickRef.current = false;
+              if (!wasOpenOnDownRef.current) {
+                peekDownAtRef.current = Date.now();
+                setPeekRoundId(state.roundId);
+              }
+            }}
+            onPointerUp={() => {
+              if (!wasOpenOnDownRef.current && Date.now() - peekDownAtRef.current > 220) {
+                setPeekRoundId(null);
+                skipNextClickRef.current = true;
+              }
+            }}
+            onPointerLeave={() => {
+              if (!wasOpenOnDownRef.current && peekRoundId === state.roundId) {
+                setPeekRoundId(null);
+              }
+            }}
+            onPointerCancel={() => {
+              if (!wasOpenOnDownRef.current) setPeekRoundId(null);
+            }}
+            onClick={() => {
+              if (skipNextClickRef.current) {
+                skipNextClickRef.current = false;
+                return;
+              }
+              if (wasOpenOnDownRef.current) {
+                setPeekRoundId(null);
+              } else {
+                setPeekRoundId(state.roundId);
+              }
+            }}
+            className={`group relative overflow-hidden p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+              isRevealed
+                ? isImpostor && state.phase === 'reveal'
+                  ? 'bg-gradient-to-br from-rose-950/80 via-[#1a1118] to-orange-950/60 border-rose-400/50 shadow-lg shadow-rose-950/30'
+                  : 'bg-gradient-to-br from-indigo-950/75 via-[#131826] to-sky-950/50 border-sky-400/45 shadow-lg shadow-sky-950/20'
+                : 'bg-gradient-to-br from-[#171b28] via-[#131621] to-[#191522] border-white/15 hover:border-white/30'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  <Fingerprint size={12} className="text-rose-400" />
+                  <span>{isRevealed ? 'Secret Identity Active' : 'Tap or Hold Card to Peek Secret Word'}</span>
                 </div>
-              )}
-            </div>
-            <button
-              onClick={() => setHideWord((h) => !h)}
-              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white shrink-0"
-              title={hideWord ? 'Show Word' : 'Hide Word'}
-            >
-              {hideWord ? <Eye size={16} /> : <EyeOff size={16} />}
-            </button>
-          </div>
 
-          {/* 1-Word Hint Input or Turn Banner */}
+                {isRevealed ? (
+                  <div className="mt-1">
+                    <div className="text-xl sm:text-2xl font-black tracking-tight text-white">{myWord}</div>
+                    <div className="text-[11px] text-sky-300/90 mt-0.5 flex items-center gap-1.5">
+                      <span>Topic: {state.pair.category}</span>
+                      {state.phase === 'reveal' && (
+                        <span className={`font-semibold ${isImpostor ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          • {isImpostor ? (state.mrWhiteMode ? 'Mr. White (Blank)' : 'Undercover Impostor') : 'Citizen'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="text-lg sm:text-xl font-extrabold tracking-[0.2em] text-zinc-500">••••••••</div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-zinc-300 font-medium">
+                      Protected
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/10 group-hover:bg-white/15 border border-white/10 text-white shrink-0 transition-colors">
+                {isRevealed ? <EyeOff size={17} /> : <Eye size={17} />}
+              </div>
+            </div>
+          </button>
+
+          {/* 1-Word Clue Input */}
           {state.phase === 'hints' && (
-            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10">
+            <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/10">
               {isMyHintTurn ? (
-                <form onSubmit={submitHint} className="flex gap-2">
+                <form onSubmit={submitHint} className="flex flex-col sm:flex-row gap-2">
                   <input
                     value={hintInput}
                     onChange={(e) => setHintInput(e.target.value)}
-                    placeholder="Type a 1-word hint for your secret word..."
+                    placeholder="Your turn: enter one subtle clue word..."
                     maxLength={24}
                     autoFocus
-                    className="flex-1 bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-xs outline-none focus:border-amber-400"
+                    className="flex-1 bg-black/45 border border-amber-400/40 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-300"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md"
                   >
-                    <Send size={13} /> Submit Hint
+                    <Send size={13} /> Send Clue
                   </button>
                 </form>
               ) : (
-                <div className="text-xs text-zinc-300">
-                  Waiting for <strong className="text-amber-300">{currentTurnPlayer?.name || 'player'}</strong> to give a 1-word hint...
+                <div className="flex items-center gap-2 text-xs text-zinc-300">
+                  <Sparkles size={14} className="text-amber-400 animate-pulse shrink-0" />
+                  <span>
+                    Waiting for <strong className="text-amber-300">{currentTurnPlayer?.name || 'player'}</strong> to submit a 1-word clue...
+                  </span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Clue Board */}
-          <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              Player Clues ({state.clues.length}/{room.players.length})
+          {/* Player Ring / Clue Cards */}
+          <div className="p-3.5 rounded-2xl bg-[#131723]/90 border border-white/10 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              <span>Players & Clue Bubbles</span>
+              <span className="text-zinc-500">{totalPlayers} in room</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {room.players.map((p) => {
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {room.players.map((p, idx) => {
                 const clue = state.clues.find((c) => c.playerId === p.id);
                 const votedCount = Object.values(state.votes).filter((v) => v === p.id).length;
+                const isTurn = state.phase === 'hints' && state.turnIdx === idx;
+                const isImpReveal = state.phase === 'reveal' && p.id === state.impostorId;
+                const initials = p.name.trim().slice(0, 2).toUpperCase() || 'P';
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-black/30 border border-white/10"
+                    className={`relative flex items-center justify-between gap-2.5 p-3 rounded-xl border transition-all ${
+                      isImpReveal
+                        ? 'bg-rose-500/15 border-rose-400/50 shadow-md shadow-rose-950/25'
+                        : isTurn
+                        ? 'bg-amber-500/10 border-amber-400/45 shadow-sm'
+                        : 'bg-black/35 border-white/10'
+                    }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-semibold">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
-                        <span className="truncate">{p.name}</span>
-                        {p.isBot && <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-400">BOT</span>}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-extrabold text-white shrink-0 border-2 shadow-sm"
+                        style={{ backgroundColor: `${p.color}33`, borderColor: p.color }}
+                      >
+                        {initials}
                       </div>
-                      <div className="text-xs text-sky-300 font-mono mt-0.5">
-                        {clue ? `"${clue.word}"` : 'Waiting...'}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <span className="truncate">{p.name}</span>
+                          {p.id === playerId && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">YOU</span>
+                          )}
+                          {p.isBot && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-400">BOT</span>
+                          )}
+                          {isTurn && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 animate-pulse">
+                              TURN
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Clue speech bubble under player name */}
+                        <div className="mt-1.5">
+                          {clue ? (
+                            <span className="inline-block px-2.5 py-1 rounded-lg rounded-tl-none bg-sky-500/15 border border-sky-400/30 text-sky-200 font-semibold text-[11px]">
+                              “{clue.word}”
+                            </span>
+                          ) : (
+                            <span className="text-[11px] italic text-zinc-500">
+                              {isTurn ? 'Thinking of a clue...' : 'No clue yet'}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
-                    {state.phase === 'vote' && p.id !== playerId && (
-                      <button
-                        disabled={Boolean(myVote)}
-                        onClick={() => castVote(p.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors ${
-                          myVote === p.id
-                            ? 'bg-rose-600 text-white'
-                            : myVote
-                            ? 'bg-white/5 text-zinc-500'
-                            : 'bg-rose-500/20 hover:bg-rose-600 text-rose-300 hover:text-white'
-                        }`}
-                      >
-                        <Vote size={12} /> {myVote === p.id ? 'Voted' : 'Vote'}
-                      </button>
-                    )}
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {state.phase === 'vote' && p.id !== playerId && (
+                        <button
+                          disabled={Boolean(myVote)}
+                          onClick={() => castVote(p.id)}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+                            myVote === p.id
+                              ? 'bg-rose-600 text-white shadow'
+                              : myVote
+                              ? 'bg-white/5 text-zinc-500 cursor-not-allowed'
+                              : 'bg-rose-500/20 hover:bg-rose-600 border border-rose-400/30 text-rose-200 hover:text-white'
+                          }`}
+                        >
+                          <Vote size={12} /> {myVote === p.id ? 'Voted' : 'Vote'}
+                        </button>
+                      )}
 
-                    {state.phase === 'reveal' && votedCount > 0 && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">
-                        {votedCount} vote{votedCount > 1 ? 's' : ''}
-                      </span>
-                    )}
+                      {votedCount > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/30 text-rose-200">
+                          {votedCount} {votedCount === 1 ? 'vote' : 'votes'}
+                        </span>
+                      )}
+
+                      {isImpReveal && (
+                        <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500 text-white">
+                          Impostor
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Reveal Banner */}
+          {/* Dramatic Role & Secret Word Reveal Banner */}
           {state.phase === 'reveal' && (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-rose-500/15 border border-white/20 space-y-2.5">
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-[#151824] to-rose-500/20 border border-white/20 shadow-lg space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-white">
-                  <CheckCircle2 size={17} className={citizensWon ? 'text-emerald-400' : 'text-rose-400'} />
+                <div className="flex items-center gap-2 text-sm font-extrabold text-white">
+                  <CheckCircle2 size={18} className={citizensWon ? 'text-emerald-400' : 'text-rose-400'} />
                   {citizensWon
-                    ? `Citizens Win! ${impostorPlayer?.name} was caught!`
-                    : `Impostor Wins! ${eliminatedPlayer?.name || 'Nobody'} was voted out instead of ${impostorPlayer?.name}.`}
+                    ? `Citizens Win! ${impostorPlayer?.name} was unmasked!`
+                    : `Impostor Wins! ${eliminatedPlayer?.name || 'Nobody'} took the fall for ${impostorPlayer?.name}.`}
                 </div>
                 {isHost && (
                   <div className="flex items-center gap-2">
@@ -461,7 +644,7 @@ export default function ImpostorGame({
                       value={selectedCategory}
                       onChange={(e) => setSelectedCategory(e.target.value)}
                       title={pairCount ? `${pairCount.toLocaleString()} pairs loaded` : 'Topic Category'}
-                      className="bg-black/40 border border-white/15 rounded-lg px-2 py-1.5 text-xs text-zinc-200 outline-none"
+                      className="bg-black/45 border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-zinc-200 outline-none"
                     >
                       {categories.map((c) => (
                         <option key={c} value={c} className="bg-zinc-900">
@@ -471,21 +654,26 @@ export default function ImpostorGame({
                     </select>
                     <button
                       onClick={() => updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players, bankRef.current, selectedCategory) }), true, true)}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                      className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#0058d0] to-indigo-600 hover:brightness-110 text-white text-xs font-bold flex items-center gap-1.5 shadow-md"
                     >
-                      <RotateCcw size={13} /> Rematch
+                      <RotateCcw size={13} /> Play Again
                     </button>
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-lg bg-black/30">
-                  <span className="text-zinc-400">Citizen Word: </span>
-                  <strong className="text-emerald-300">{state.pair.citizen}</strong>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="p-3 rounded-xl bg-black/40 border border-emerald-400/20">
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-400">Citizens Word</div>
+                  <div className="text-sm font-extrabold text-emerald-300 mt-0.5">{state.pair.citizen}</div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-black/30">
-                  <span className="text-zinc-400">Impostor ({impostorPlayer?.name}): </span>
-                  <strong className="text-rose-300">{state.mrWhiteMode ? 'Blank (Mr. White)' : state.pair.impostor}</strong>
+                <div className="p-3 rounded-xl bg-black/40 border border-rose-400/25">
+                  <div className="text-[10px] uppercase tracking-wider text-zinc-400">
+                    Impostor ({impostorPlayer?.name})
+                  </div>
+                  <div className="text-sm font-extrabold text-rose-300 mt-0.5">
+                    {state.mrWhiteMode ? 'Blank (Mr. White)' : state.pair.impostor}
+                  </div>
                 </div>
               </div>
             </div>
@@ -493,12 +681,15 @@ export default function ImpostorGame({
         </div>
 
         {/* Right: Discussion Chat */}
-        <div className="bg-[#161923] border border-white/10 rounded-2xl p-3 flex flex-col min-h-[240px]">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Discussion Chat</div>
+        <div className="bg-[#131723]/95 border border-white/10 rounded-2xl p-3 flex flex-col min-h-[240px]">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
+            <MessageSquare size={12} className="text-sky-400" />
+            Discussion Chat
+          </div>
           <div className="flex-1 overflow-y-auto space-y-2 text-xs mac-scrollbar pr-1">
             {state.chat.map((c, idx) => (
-              <div key={idx} className="bg-white/[0.04] rounded-lg px-2.5 py-1.5">
-                <span className={`font-semibold mr-1.5 ${c.name === 'System' ? 'text-amber-400' : 'text-sky-300'}`}>
+              <div key={idx} className="bg-white/[0.04] border border-white/5 rounded-xl px-2.5 py-2">
+                <span className={`font-bold mr-1.5 ${c.name === 'System' ? 'text-amber-400' : 'text-sky-300'}`}>
                   {c.name}:
                 </span>
                 <span className="text-zinc-200">{c.text}</span>
@@ -509,11 +700,11 @@ export default function ImpostorGame({
             <input
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Discuss..."
+              placeholder="Discuss suspects..."
               maxLength={120}
-              className="flex-1 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-sky-400"
+              className="flex-1 bg-black/45 border border-white/10 rounded-xl px-3 py-1.5 text-xs outline-none focus:border-sky-400"
             />
-            <button type="submit" className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs">
+            <button type="submit" className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs">
               <Send size={13} />
             </button>
           </form>

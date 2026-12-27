@@ -125,7 +125,14 @@ export default function DotsAndBoxesGame({
     return () => clearTimeout(timer);
   }, [isHost, st, players, updateRoom]);
 
-  if (!st) return null;
+  if (!st || !Array.isArray(st.hLines)) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0f1419] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Preparing Dots &amp; Boxes grid...</div>
+      </div>
+    );
+  }
 
   if (players.length < 2) {
     return (

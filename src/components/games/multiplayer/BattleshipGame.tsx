@@ -145,27 +145,43 @@ export default function BattleshipGame({
     return () => clearTimeout(timer);
   }, [isHost, st, players, updateRoom]);
 
-  if (!st || players.length < 2) {
+  if (!st || !st.sides?.[playerId]) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0c141d] text-zinc-100 p-6 text-center">
-        <div className="text-lg font-extrabold text-emerald-400">
-          {st && st.phase !== 'setup' ? 'Opponent Disconnected — Victory!' : 'Need 2 Players'}
-        </div>
-        <p className="text-xs text-zinc-400">
-          {st && st.phase !== 'setup'
-            ? 'Enemy fleet retreated. Return to lobby to start a new match.'
-            : 'Add a Bot in lobby for solo or wait for an opponent.'}
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0c141d] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Deploying naval fleet...</div>
+      </div>
+    );
+  }
+
+  if (players.length < 2) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#0c141d] text-zinc-200 select-none">
+        <div className="text-sm font-bold text-amber-300">Opponent Disconnected</div>
+        <p className="text-xs text-zinc-400 max-w-xs">
+          Battleship requires 2 connected players. Return to the lobby to invite another player or start a solo bot match.
         </p>
-        <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+        <button
+          onClick={onBackToLobby}
+          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white"
+        >
           Back to Lobby
         </button>
       </div>
     );
   }
 
-  const me = st.sides[playerId];
   const oppPlayer = players.find((p) => p.id !== playerId) || players[1];
-  const oppSide = st.sides[oppPlayer.id];
+  const oppSide = oppPlayer ? st.sides[oppPlayer.id] : undefined;
+  if (!oppSide) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0c141d] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Syncing opponent fleet...</div>
+      </div>
+    );
+  }
+  const me = st.sides[playerId];
   const isMyTurn = st.phase === 'battle' && st.turnPlayerId === playerId;
   const winnerPlayer = players.find((p) => p.id === st.winnerId);
 
@@ -334,7 +350,7 @@ export default function BattleshipGame({
           <div className="grid grid-cols-8 gap-1 aspect-square">
             {oppSide?.shots.map((row, r) =>
               row.map((shot, c) => {
-                const revealShip = st.phase === 'over' && oppSide.ships[r][c];
+                const revealShip = st.phase === 'over' && Boolean(st.winnerId) && oppSide.ships[r][c];
                 return (
                   <button
                     key={`${r}-${c}`}

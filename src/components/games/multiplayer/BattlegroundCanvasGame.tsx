@@ -6,13 +6,13 @@ import type { MultiplayerGameProps } from './types';
 import { playSfx } from '@/lib/soundEffects';
 import { recordBattlegroundStat } from '@/lib/gameStats';
 
-const WORLD_W = 1440;
-const WORLD_H = 1020;
+const WORLD_W = 2200;
+const WORLD_H = 1560;
 const VIEW_W = 860;
 const VIEW_H = 540;
 const PLAYER_RADIUS = 16;
 const ZOOM_KEY = 'pritam_os_battle_zoom';
-const ZOOM_SCALE: Record<1 | 2 | 3, number> = { 1: 0.76, 2: 1.05, 3: 1.42 };
+const ZOOM_SCALE: Record<1 | 2 | 3, number> = { 1: 0.72, 2: 1.0, 3: 1.38 };
 
 type WeaponKind = 'rifle' | 'scatter';
 
@@ -25,26 +25,43 @@ interface Obstacle {
 }
 
 const OBSTACLES: Obstacle[] = [
-  { x: 260, y: 210, w: 84, h: 84, kind: 'crate' },
-  { x: 1096, y: 210, w: 84, h: 84, kind: 'crate' },
-  { x: 260, y: 726, w: 84, h: 84, kind: 'crate' },
-  { x: 1096, y: 726, w: 84, h: 84, kind: 'crate' },
-  { x: 676, y: 466, w: 88, h: 88, kind: 'rock' },
-  { x: 635, y: 190, w: 170, h: 38, kind: 'wall' },
-  { x: 635, y: 792, w: 170, h: 38, kind: 'wall' },
-  { x: 430, y: 445, w: 54, h: 130, kind: 'wall' },
-  { x: 956, y: 445, w: 54, h: 130, kind: 'wall' },
-  { x: 165, y: 480, w: 68, h: 68, kind: 'rock' },
-  { x: 1207, y: 480, w: 68, h: 68, kind: 'rock' },
+  // Four corner tactical crate compounds
+  { x: 340, y: 270, w: 94, h: 94, kind: 'crate' },
+  { x: 465, y: 215, w: 72, h: 72, kind: 'crate' },
+  { x: 1766, y: 270, w: 94, h: 94, kind: 'crate' },
+  { x: 1663, y: 215, w: 72, h: 72, kind: 'crate' },
+  { x: 340, y: 1196, w: 94, h: 94, kind: 'crate' },
+  { x: 465, y: 1273, w: 72, h: 72, kind: 'crate' },
+  { x: 1766, y: 1196, w: 94, h: 94, kind: 'crate' },
+  { x: 1663, y: 1273, w: 72, h: 72, kind: 'crate' },
+  // Central stronghold
+  { x: 1052, y: 732, w: 96, h: 96, kind: 'rock' },
+  { x: 960, y: 550, w: 280, h: 42, kind: 'wall' },
+  { x: 960, y: 968, w: 280, h: 42, kind: 'wall' },
+  { x: 760, y: 690, w: 54, h: 180, kind: 'wall' },
+  { x: 1386, y: 690, w: 54, h: 180, kind: 'wall' },
+  // Outer flank rocks & walls
+  { x: 240, y: 740, w: 80, h: 80, kind: 'rock' },
+  { x: 1880, y: 740, w: 80, h: 80, kind: 'rock' },
+  { x: 1060, y: 230, w: 80, h: 80, kind: 'rock' },
+  { x: 1060, y: 1250, w: 80, h: 80, kind: 'rock' },
+  { x: 640, y: 420, w: 130, h: 36, kind: 'wall' },
+  { x: 1430, y: 420, w: 130, h: 36, kind: 'wall' },
+  { x: 640, y: 1104, w: 130, h: 36, kind: 'wall' },
+  { x: 1430, y: 1104, w: 130, h: 36, kind: 'wall' },
 ];
 
 const BUSHES: { x: number; y: number; r: number }[] = [
-  { x: 460, y: 260, r: 34 },
-  { x: 980, y: 260, r: 34 },
-  { x: 460, y: 760, r: 34 },
-  { x: 980, y: 760, r: 34 },
-  { x: 720, y: 340, r: 30 },
-  { x: 720, y: 680, r: 30 },
+  { x: 590, y: 280, r: 42 },
+  { x: 1610, y: 280, r: 42 },
+  { x: 590, y: 1280, r: 42 },
+  { x: 1610, y: 1280, r: 42 },
+  { x: 880, y: 380, r: 36 },
+  { x: 1320, y: 380, r: 36 },
+  { x: 880, y: 1180, r: 36 },
+  { x: 1320, y: 1180, r: 36 },
+  { x: 500, y: 780, r: 40 },
+  { x: 1700, y: 780, r: 40 },
 ];
 
 interface Fighter {
@@ -148,10 +165,10 @@ function buildTerrainCache(): HTMLCanvasElement | null {
   // Subtle dirt crossroads & clearing center
   ctx.fillStyle = 'rgba(138, 114, 78, 0.28)';
   ctx.beginPath();
-  ctx.arc(WORLD_W / 2, WORLD_H / 2, 230, 0, Math.PI * 2);
+  ctx.arc(WORLD_W / 2, WORLD_H / 2, 320, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(WORLD_W / 2 - 46, 80, 92, WORLD_H - 160);
-  ctx.fillRect(100, WORLD_H / 2 - 46, WORLD_W - 200, 92);
+  ctx.fillRect(WORLD_W / 2 - 58, 90, 116, WORLD_H - 180);
+  ctx.fillRect(110, WORLD_H / 2 - 58, WORLD_W - 220, 116);
 
   // Subtle tactical grid markers
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
@@ -236,14 +253,14 @@ function getWeaponMaxAmmo(w: WeaponKind) {
 
 function spawnFighters(players: { id: string; name: string; color: string; isBot: boolean }[]): Fighter[] {
   const spawns: [number, number][] = [
-    [160, 160],
-    [1280, 860],
-    [1280, 160],
-    [160, 860],
-    [720, 110],
-    [720, 910],
-    [110, 510],
-    [1330, 510],
+    [190, 190],
+    [2010, 1370],
+    [2010, 190],
+    [190, 1370],
+    [1100, 140],
+    [1100, 1420],
+    [140, 780],
+    [2060, 780],
   ];
   return players.map((p, idx) => {
     const [x, y] = spawns[idx % spawns.length];
@@ -309,7 +326,9 @@ export default function BattlegroundCanvasGame({
   const pausedRef = useRef(false);
   pausedRef.current = paused;
 
-  const camRef = useRef({ x: WORLD_W / 2, y: WORLD_H / 2 });
+  const initialFighters = spawnFighters(room.players);
+  const initialMe = initialFighters.find((f) => f.id === playerId) || initialFighters[0];
+  const camRef = useRef({ x: initialMe?.x ?? WORLD_W / 2, y: initialMe?.y ?? WORLD_H / 2 });
 
   const simRef = useRef<{
     fighters: Fighter[];
@@ -322,11 +341,11 @@ export default function BattlegroundCanvasGame({
     shake: number;
     dmgFlash: number;
   }>({
-    fighters: spawnFighters(room.players),
+    fighters: initialFighters,
     bullets: [],
     grenades: [],
     particles: [],
-    zoneRadius: 680,
+    zoneRadius: 1180,
     winnerName: null,
     startedAt: performance.now(),
     shake: 0,
@@ -368,7 +387,7 @@ export default function BattlegroundCanvasGame({
       bullets: [],
       grenades: [],
       particles: [],
-      zoneRadius: 680,
+      zoneRadius: 1180,
       winnerName: null,
       startedAt: performance.now(),
       shake: 0,
@@ -526,7 +545,7 @@ export default function BattlegroundCanvasGame({
         }
       } else if (!pausedRef.current) {
         if (!sim.winnerName) {
-          sim.zoneRadius = Math.max(130, sim.zoneRadius - dt * 9.5);
+          sim.zoneRadius = Math.max(160, sim.zoneRadius - dt * 11.5);
         }
 
         const cx = WORLD_W / 2;
@@ -934,7 +953,7 @@ export default function BattlegroundCanvasGame({
           ctx.fill();
         }
 
-        // Fighters (Surviv.io clean silhouettes + dual hands/gun)
+        // Detailed 2D Top-Down Tactical Fighters (shoulders, helmet/visor, walk bob, weapon barrel, muzzle flash)
         for (const f of sim.fighters) {
           if (!f.alive) continue;
           let rx = f.x;
@@ -950,38 +969,120 @@ export default function BattlegroundCanvasGame({
             ctx.strokeStyle = '#38bdf8';
             ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.arc(rx, ry, PLAYER_RADIUS + 7, 0, Math.PI * 2);
+            ctx.arc(rx, ry, PLAYER_RADIUS + 8, 0, Math.PI * 2);
             ctx.stroke();
           }
 
+          const moveSpeedMag = Math.hypot(f.vx, f.vy);
+          const stride = moveSpeedMag > 15 ? Math.sin(now * 0.016) * 3.2 : 0;
+          const muzzleActive = f.fireCdUntil - now > (f.weapon === 'rifle' ? 120 : 315);
+          const recoil = muzzleActive ? -2.8 : 0;
+
           ctx.save();
           ctx.translate(rx, ry);
+
+          // Soft contact shadow
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+          ctx.beginPath();
+          ctx.ellipse(2, 4, PLAYER_RADIUS + 1, PLAYER_RADIUS * 0.78, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.rotate(f.angle);
 
-          // Gun barrel
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(6, -3.5, f.weapon === 'rifle' ? 20 : 15, 7);
+          // Animated tactical boots during movement
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.ellipse(stride - 2, -9, 5, 3.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(-stride - 2, 9, 5, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
 
-          // Body circle
+          // Shoulders & tactical vest
           ctx.fillStyle = f.color;
           ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
+          ctx.roundRect(-10, -14, 19, 28, 7);
           ctx.fill();
           ctx.stroke();
+
+          // Dark armor chest plate detail
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.beginPath();
+          ctx.roundRect(-6, -9, 12, 18, 4);
+          ctx.fill();
+
+          // Equipped weapon + recoil
+          ctx.save();
+          ctx.translate(recoil, 0);
+          if (f.weapon === 'rifle') {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(3, -2.5, 25, 5);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(10, -3.2, 11, 6.4);
+          } else {
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(1, -3.2, 9, 6.4);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(8, -3.8, 15, 7.6);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(12, -2, 10, 4);
+          }
+
+          // Hands gripping weapon
+          ctx.fillStyle = '#e2b48d';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(8, 5, 3.2, 0, Math.PI * 2);
+          ctx.arc(15, -3.5, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Muzzle flash cone
+          if (muzzleActive) {
+            const barrelTip = f.weapon === 'rifle' ? 28 : 23;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.moveTo(barrelTip, 0);
+            ctx.lineTo(barrelTip + 11, -5.5);
+            ctx.lineTo(barrelTip + 14, 0);
+            ctx.lineTo(barrelTip + 11, 5.5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Combat helmet + forward visor stripe
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(-1, 0, 10.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Team color helmet accent + visor arc
+          ctx.fillStyle = f.color;
+          ctx.beginPath();
+          ctx.arc(1.5, 0, 6.8, -0.8, 0.8);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.beginPath();
+          ctx.arc(-3, -3, 3, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.restore();
 
           // Name + HP
           ctx.fillStyle = '#f8fafc';
           ctx.font = 'bold 11px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(f.name, rx, ry - 26);
+          ctx.fillText(f.name, rx, ry - 27);
 
           ctx.fillStyle = 'rgba(0,0,0,0.65)';
-          ctx.fillRect(rx - 18, ry - 22, 36, 4);
+          ctx.fillRect(rx - 18, ry - 23, 36, 4);
           ctx.fillStyle = f.hp > 40 ? '#22c55e' : '#ef4444';
-          ctx.fillRect(rx - 18, ry - 22, 36 * (f.hp / 100), 4);
+          ctx.fillRect(rx - 18, ry - 23, 36 * (f.hp / 100), 4);
         }
 
         // Particles
@@ -995,9 +1096,9 @@ export default function BattlegroundCanvasGame({
         ctx.globalAlpha = 1;
         ctx.restore();
 
-        // Compact Corner Radar Minimap
-        const mmW = 92;
-        const mmH = 65;
+        // Compact Corner Radar Minimap (proportional to 2200x1560 arena)
+        const mmW = 108;
+        const mmH = 76;
         const mmX = VIEW_W - mmW - 10;
         const mmY = VIEW_H - mmH - 10;
         ctx.fillStyle = 'rgba(9, 14, 18, 0.72)';

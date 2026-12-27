@@ -110,6 +110,10 @@ interface SkidMark {
   alpha: number;
 }
 
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
 function findNearestSample(x: number, y: number): { idx: number; dist: number } {
   let bestIdx = 0;
   let bestDistSq = Infinity;
@@ -124,101 +128,6 @@ function findNearestSample(x: number, y: number): { idx: number; dist: number } 
     }
   }
   return { idx: bestIdx, dist: Math.sqrt(bestDistSq) };
-}
-
-function buildTrackCache(): HTMLCanvasElement | null {
-  if (typeof document === 'undefined') return null;
-  const off = document.createElement('canvas');
-  off.width = WORLD_W;
-  off.height = WORLD_H;
-  const ctx = off.getContext('2d');
-  if (!ctx) return null;
-
-  // Clean sage/forest turf
-  ctx.fillStyle = '#143322';
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-
-  // Subtle turf stripes
-  ctx.fillStyle = 'rgba(255,255,255,0.02)';
-  for (let y = 0; y < WORLD_H; y += 90) {
-    ctx.fillRect(0, y, WORLD_W, 45);
-  }
-
-  const traceCenterline = () => {
-    ctx.beginPath();
-    TRACK_SAMPLES.forEach((p, idx) => {
-      if (idx === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.closePath();
-  };
-
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  // Outer barrier curb
-  ctx.strokeStyle = '#dc2626';
-  ctx.lineWidth = ROAD_HALF_W * 2 + 18;
-  traceCenterline();
-  ctx.stroke();
-
-  ctx.strokeStyle = '#f8fafc';
-  ctx.setLineDash([26, 26]);
-  ctx.lineWidth = ROAD_HALF_W * 2 + 14;
-  traceCenterline();
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Tarmac surface
-  ctx.strokeStyle = '#262b36';
-  ctx.lineWidth = ROAD_HALF_W * 2;
-  traceCenterline();
-  ctx.stroke();
-
-  // Center lane dashes
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.setLineDash([22, 26]);
-  ctx.lineWidth = 3;
-  traceCenterline();
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Start / Finish checkered bar at sample 0
-  const start = TRACK_SAMPLES[0];
-  const nx = -start.ty;
-  const ny = start.tx;
-  ctx.save();
-  ctx.translate(start.x, start.y);
-  ctx.rotate(Math.atan2(ny, nx));
-  for (let row = 0; row < 2; row++) {
-    for (let col = -8; col < 8; col++) {
-      ctx.fillStyle = (row + col) % 2 === 0 ? '#ffffff' : '#0f172a';
-      ctx.fillRect(col * 9, row * 9 - 9, 9, 9);
-    }
-  }
-  ctx.restore();
-
-  // Boost strips
-  for (const bp of BOOST_PADS) {
-    ctx.save();
-    ctx.translate(bp.x, bp.y);
-    ctx.rotate(Math.atan2(bp.ty, bp.tx));
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.26)';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-24, -22, 48, 44, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('>>', 0, 0);
-    ctx.restore();
-  }
-
-  return off;
 }
 
 function createInitialRacers(players: { id: string; name: string; color: string; isBot: boolean }[]): Racer[] {
@@ -261,7 +170,6 @@ export default function DriftRacingCanvasGame({
   onOpenHelp,
 }: MultiplayerGameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const trackCacheRef = useRef<HTMLCanvasElement | null>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const touchRef = useRef({ gas: false, brake: false, left: false, right: false, drift: false });
   const roomRef = useRef(room);
@@ -280,6 +188,7 @@ export default function DriftRacingCanvasGame({
   pausedRef.current = paused;
 
   const camRef = useRef({ x: 250, y: 1840 });
+  const camAngleRef = useRef(Math.atan2(TRACK_SAMPLES[0].ty, TRACK_SAMPLES[0].tx));
 
   const simRef = useRef<{
     racers: Racer[];
@@ -334,6 +243,7 @@ export default function DriftRacingCanvasGame({
       botStuck: {},
     };
     simRef.current = fresh;
+    camAngleRef.current = Math.atan2(TRACK_SAMPLES[0].ty, TRACK_SAMPLES[0].tx);
     if (isHost) {
       updateRoom(
         (prev) => ({
@@ -345,10 +255,6 @@ export default function DriftRacingCanvasGame({
       );
     }
   };
-
-  useEffect(() => {
-    trackCacheRef.current = buildTrackCache();
-  }, []);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -596,25 +502,28 @@ export default function DriftRacingCanvasGame({
         }
       }
 
-      // Smooth player-centered camera follow
+      // Smooth player-centered chase camera direction & smoke fade
       const myCar = sim.racers.find((r) => r.id === playerId) || sim.racers[0];
       if (myCar) {
-        const targetCamX = myCar.x + Math.cos(myCar.angle) * 32;
-        const targetCamY = myCar.y + Math.sin(myCar.angle) * 32;
-        camRef.current.x += (targetCamX - camRef.current.x) * Math.min(1, dt * 10);
-        camRef.current.y += (targetCamY - camRef.current.y) * Math.min(1, dt * 10);
+        camRef.current.x = myCar.x;
+        camRef.current.y = myCar.y;
+        const targetAng = myCar.angle;
+        let diff = targetAng - camAngleRef.current;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        camAngleRef.current += diff * Math.min(1, dt * 8.5);
       }
 
       // Fade skidmarks in place
       for (let i = sim.skids.length - 1; i >= 0; i--) {
-        sim.skids[i].alpha -= dt * 0.09;
+        sim.skids[i].alpha -= dt * 0.14;
         if (sim.skids[i].alpha <= 0.02) sim.skids.splice(i, 1);
       }
 
-      // Draw vertical winding course through player-centered camera
+      // Render closer third-person pseudo-3D chase view
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
-      if (canvas && ctx) {
+      if (canvas && ctx && myCar) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const tw = Math.round(VIEW_W * dpr);
         const th = Math.round(VIEW_H * dpr);
@@ -623,63 +532,328 @@ export default function DriftRacingCanvasGame({
           canvas.height = th;
         }
         const scale = ZOOM_SCALE[zoomRef.current];
+        const zoomFactor = 0.88 + (scale - 0.7) * 0.42;
+        const horizonY = 122;
+        const groundH = VIEW_H - horizonY;
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = '#0f281a';
-        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-        ctx.save();
-        ctx.translate(VIEW_W / 2, VIEW_H / 2);
-        ctx.scale(scale, scale);
-        ctx.translate(-camRef.current.x, -camRef.current.y);
+        // Sky & dusk gradient above horizon
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        skyGrad.addColorStop(0, '#070b18');
+        skyGrad.addColorStop(0.6, '#151c38');
+        skyGrad.addColorStop(1, '#2d2450');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, VIEW_W, horizonY);
 
-        if (trackCacheRef.current) {
-          ctx.drawImage(trackCacheRef.current, 0, 0);
+        // Subtle parallax mountain ridge synced to camera heading
+        const ridgeShift = -((camAngleRef.current / (Math.PI * 2)) * 900);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        for (let x = 0; x <= VIEW_W + 60; x += 60) {
+          const h = 18 + Math.abs(Math.sin((x - ridgeShift) * 0.012)) * 34 + Math.abs(Math.cos((x - ridgeShift) * 0.025)) * 16;
+          ctx.lineTo(x, horizonY - h);
+        }
+        ctx.lineTo(VIEW_W, horizonY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Rich turf ground below horizon
+        const turfGrad = ctx.createLinearGradient(0, horizonY, 0, VIEW_H);
+        turfGrad.addColorStop(0, '#0d291a');
+        turfGrad.addColorStop(1, '#153b25');
+        ctx.fillStyle = turfGrad;
+        ctx.fillRect(0, horizonY, VIEW_W, groundH);
+
+        // Helper: project world coordinate into pseudo-3D chase viewport
+        const camX = myCar.x;
+        const camY = myCar.y;
+        const camA = camAngleRef.current;
+        const fwdX = Math.cos(camA);
+        const fwdY = Math.sin(camA);
+        const rightX = -fwdY;
+        const rightY = fwdX;
+        const camBack = 112 / zoomFactor;
+
+        const project = (wx: number, wy: number) => {
+          const dx = wx - camX;
+          const dy = wy - camY;
+          const z = dx * fwdX + dy * fwdY;
+          const rx = dx * rightX + dy * rightY;
+          const depth = z + camBack;
+          if (depth < 14) return null;
+          const pW = (camBack / depth) * zoomFactor * 2.05;
+          const sx = VIEW_W / 2 + rx * pW;
+          const sy = horizonY + groundH * (88 / depth);
+          return { sx, sy, depth, pW, rx, z };
+        };
+
+        // Gather visible road segments in front of chase camera & sort back-to-front
+        interface SegDraw {
+          idx: number;
+          avgDepth: number;
+          p0L: { sx: number; sy: number };
+          p0R: { sx: number; sy: number };
+          p1L: { sx: number; sy: number };
+          p1R: { sx: number; sy: number };
+          k0L: { sx: number; sy: number };
+          k0R: { sx: number; sy: number };
+          k1L: { sx: number; sy: number };
+          k1R: { sx: number; sy: number };
+          c0L: { sx: number; sy: number };
+          c0R: { sx: number; sy: number };
+          c1L: { sx: number; sy: number };
+          c1R: { sx: number; sy: number };
+        }
+        const segs: SegDraw[] = [];
+        const total = TRACK_SAMPLES.length;
+        for (let i = 0; i < total; i++) {
+          const s0 = TRACK_SAMPLES[i];
+          const s1 = TRACK_SAMPLES[(i + 1) % total];
+          const n0x = -s0.ty;
+          const n0y = s0.tx;
+          const n1x = -s1.ty;
+          const n1y = s1.tx;
+
+          const p0C = project(s0.x, s0.y);
+          const p1C = project(s1.x, s1.y);
+          if (!p0C || !p1C) continue;
+          if (p0C.depth > 820 && p1C.depth > 820) continue;
+
+          const p0L = project(s0.x - n0x * ROAD_HALF_W, s0.y - n0y * ROAD_HALF_W);
+          const p0R = project(s0.x + n0x * ROAD_HALF_W, s0.y + n0y * ROAD_HALF_W);
+          const p1L = project(s1.x - n1x * ROAD_HALF_W, s1.y - n1y * ROAD_HALF_W);
+          const p1R = project(s1.x + n1x * ROAD_HALF_W, s1.y + n1y * ROAD_HALF_W);
+
+          const kw = ROAD_HALF_W + 9;
+          const k0L = project(s0.x - n0x * kw, s0.y - n0y * kw);
+          const k0R = project(s0.x + n0x * kw, s0.y + n0y * kw);
+          const k1L = project(s1.x - n1x * kw, s1.y - n1y * kw);
+          const k1R = project(s1.x + n1x * kw, s1.y + n1y * kw);
+
+          const c0L = project(s0.x - n0x * 3, s0.y - n0y * 3);
+          const c0R = project(s0.x + n0x * 3, s0.y + n0y * 3);
+          const c1L = project(s1.x - n1x * 3, s1.y - n1y * 3);
+          const c1R = project(s1.x + n1x * 3, s1.y + n1y * 3);
+
+          if (!p0L || !p0R || !p1L || !p1R || !k0L || !k0R || !k1L || !k1R || !c0L || !c0R || !c1L || !c1R) continue;
+          segs.push({
+            idx: i,
+            avgDepth: (p0C.depth + p1C.depth) * 0.5,
+            p0L,
+            p0R,
+            p1L,
+            p1R,
+            k0L,
+            k0R,
+            k1L,
+            k1R,
+            c0L,
+            c0R,
+            c1L,
+            c1R,
+          });
         }
 
-        // Skid marks
-        ctx.lineWidth = 4;
-        for (const s of sim.skids) {
-          ctx.strokeStyle = `rgba(12, 12, 15, ${s.alpha})`;
+        segs.sort((a, b) => b.avgDepth - a.avgDepth);
+
+        for (const sg of segs) {
+          // Kerbs (red/white alternating)
+          ctx.fillStyle = sg.idx % 2 === 0 ? '#dc2626' : '#f8fafc';
           ctx.beginPath();
-          ctx.moveTo(s.x1, s.y1);
-          ctx.lineTo(s.x2, s.y2);
+          ctx.moveTo(sg.k0L.sx, sg.k0L.sy);
+          ctx.lineTo(sg.k0R.sx, sg.k0R.sy);
+          ctx.lineTo(sg.k1R.sx, sg.k1R.sy);
+          ctx.lineTo(sg.k1L.sx, sg.k1L.sy);
+          ctx.closePath();
+          ctx.fill();
+
+          // Tarmac quad
+          ctx.fillStyle = sg.idx % 2 === 0 ? '#272c38' : '#232833';
+          ctx.beginPath();
+          ctx.moveTo(sg.p0L.sx, sg.p0L.sy);
+          ctx.lineTo(sg.p0R.sx, sg.p0R.sy);
+          ctx.lineTo(sg.p1R.sx, sg.p1R.sy);
+          ctx.lineTo(sg.p1L.sx, sg.p1L.sy);
+          ctx.closePath();
+          ctx.fill();
+
+          // Start / finish stripe at segment 0
+          if (sg.idx === 0) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(sg.p0L.sx, sg.p0L.sy);
+            ctx.lineTo(sg.p0R.sx, sg.p0R.sy);
+            ctx.lineTo(sg.p1R.sx, sg.p1R.sy);
+            ctx.lineTo(sg.p1L.sx, sg.p1L.sy);
+            ctx.closePath();
+            ctx.fill();
+          } else if (BOOST_INDICES.includes(sg.idx)) {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+            ctx.beginPath();
+            ctx.moveTo(sg.p0L.sx * 0.35 + sg.p0R.sx * 0.65, sg.p0L.sy);
+            ctx.lineTo(sg.p0R.sx * 0.35 + sg.p0L.sx * 0.65, sg.p0R.sy);
+            ctx.lineTo(sg.p1R.sx * 0.35 + sg.p1L.sx * 0.65, sg.p1R.sy);
+            ctx.lineTo(sg.p1L.sx * 0.35 + sg.p1R.sx * 0.65, sg.p1L.sy);
+            ctx.closePath();
+            ctx.fill();
+          } else if (sg.idx % 2 === 0) {
+            // Center lane dash
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+            ctx.beginPath();
+            ctx.moveTo(sg.c0L.sx, sg.c0L.sy);
+            ctx.lineTo(sg.c0R.sx, sg.c0R.sy);
+            ctx.lineTo(sg.c1R.sx, sg.c1R.sy);
+            ctx.lineTo(sg.c1L.sx, sg.c1L.sy);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Projected tire skid marks on road
+        ctx.lineWidth = 2.5;
+        for (const s of sim.skids) {
+          const p1 = project(s.x1, s.y1);
+          const p2 = project(s.x2, s.y2);
+          if (!p1 || !p2 || p1.depth > 550) continue;
+          ctx.strokeStyle = `rgba(10, 12, 16, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.moveTo(p1.sx, p1.sy);
+          ctx.lineTo(p2.sx, p2.sy);
           ctx.stroke();
         }
 
-        // Cars
-        for (const r of sim.racers) {
-          let rx = r.x;
-          let ry = r.y;
-          if (!isHost && r.id !== playerId) {
-            const prev = remoteInterpRef.current[r.id] || { x: r.x, y: r.y, angle: r.angle };
-            rx = prev.x + (r.x - prev.x) * 0.35;
-            ry = prev.y + (r.y - prev.y) * 0.35;
-            remoteInterpRef.current[r.id] = { x: rx, y: ry, angle: r.angle };
-          }
+        // Opponent cars projected back-to-front in chase perspective
+        const opponents = sim.racers
+          .filter((r) => r.id !== myCar.id)
+          .map((r) => {
+            let rx = r.x;
+            let ry = r.y;
+            if (!isHost) {
+              const prev = remoteInterpRef.current[r.id] || { x: r.x, y: r.y, angle: r.angle };
+              rx = prev.x + (r.x - prev.x) * 0.35;
+              ry = prev.y + (r.y - prev.y) * 0.35;
+              remoteInterpRef.current[r.id] = { x: rx, y: ry, angle: r.angle };
+            }
+            return { racer: r, proj: project(rx, ry) };
+          })
+          .filter((item): item is { racer: Racer; proj: NonNullable<ReturnType<typeof project>> } => Boolean(item.proj && item.proj.depth > 35 && item.proj.depth < 720))
+          .sort((a, b) => b.proj.depth - a.proj.depth);
 
+        for (const { racer: r, proj } of opponents) {
+          const s = clamp(proj.pW * 0.72, 0.25, 1.45);
+          const cw = 36 * s;
+          const ch = 22 * s;
           ctx.save();
-          ctx.translate(rx, ry);
-          ctx.rotate(r.angle);
+          ctx.translate(proj.sx, proj.sy);
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
+          ctx.beginPath();
+          ctx.ellipse(0, ch * 0.42, cw * 0.56, ch * 0.22, 0, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = r.color;
           ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
+          ctx.lineWidth = Math.max(1, 1.6 * s);
           ctx.beginPath();
-          ctx.roundRect(-16, -9, 32, 18, 5);
+          ctx.roundRect(-cw / 2, -ch / 2, cw, ch, 5 * s);
           ctx.fill();
           ctx.stroke();
+
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(2, -6, 7, 12);
-          ctx.fillStyle = '#fef08a';
-          ctx.fillRect(13, -7, 3, 4);
-          ctx.fillRect(13, 3, 3, 4);
+          ctx.fillRect(-cw * 0.32, -ch * 0.32, cw * 0.64, ch * 0.35);
+
+          // Tail lights
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-cw * 0.44, ch * 0.14, cw * 0.2, ch * 0.18);
+          ctx.fillRect(cw * 0.24, ch * 0.14, cw * 0.2, ch * 0.18);
           ctx.restore();
 
-          ctx.fillStyle = '#f8fafc';
-          ctx.font = 'bold 11px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(r.name, rx, ry - 18);
+          if (proj.depth < 460) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = `bold ${Math.max(9, Math.round(11 * s))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(r.name, proj.sx, proj.sy - ch * 0.72);
+          }
         }
+
+        // Local Player Hero Car (large third-person chase view at lower-center)
+        const carProj = project(myCar.x, myCar.y);
+        const carY = carProj ? clamp(carProj.sy, VIEW_H - 125, VIEW_H - 68) : VIEW_H - 88;
+        const steerInput = (steerR ? 1 : 0) - (steerL ? 1 : 0);
+        const carSpeed = Math.hypot(myCar.vx, myCar.vy);
+        const isBoosting = now < myCar.boostUntil;
+        const tilt = steerInput * 0.08 + (drift ? steerInput * 0.07 : 0);
+
+        ctx.save();
+        ctx.translate(VIEW_W / 2, carY);
+        ctx.rotate(tilt);
+
+        // Drift smoke puffs behind rear tires
+        if ((drift || Math.abs(steerInput) > 0) && carSpeed > 95) {
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.32)';
+          const jitter = Math.sin(now * 0.04) * 4;
+          ctx.beginPath();
+          ctx.arc(-28 + jitter, 20, 9, 0, Math.PI * 2);
+          ctx.arc(28 - jitter, 20, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Undercarriage shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, 18, 48, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rear tires
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-38, -2, 12, 24);
+        ctx.fillRect(26, -2, 12, 24);
+
+        // Main chassis rear profile
+        ctx.fillStyle = myCar.color;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-34, -22, 68, 38, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cabin & tinted rear windshield
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-24, -34, 48, 18, 6);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(-18, -31, 36, 9);
+        ctx.globalAlpha = 1;
+
+        // Rear GT Spoiler
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-37, -14, 74, 6);
+
+        // Dual exhaust + Boost flame burst
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(-20, 13, 8, 5);
+        ctx.fillRect(12, 13, 8, 5);
+        if (isBoosting || (gas && carSpeed > 150)) {
+          const flameLen = isBoosting ? 18 + Math.sin(now * 0.08) * 5 : 9 + Math.sin(now * 0.06) * 3;
+          ctx.fillStyle = isBoosting ? '#38bdf8' : '#fb923c';
+          ctx.beginPath();
+          ctx.moveTo(-20, 17);
+          ctx.lineTo(-16, 17 + flameLen);
+          ctx.lineTo(-12, 17);
+          ctx.moveTo(12, 17);
+          ctx.lineTo(16, 17 + flameLen);
+          ctx.lineTo(20, 17);
+          ctx.fill();
+        }
+
+        // Tail / Brake Lights
+        ctx.fillStyle = brake || drift ? '#ff2a2a' : '#b91c1c';
+        ctx.fillRect(-30, -3, 14, 6);
+        ctx.fillRect(16, -3, 14, 6);
 
         ctx.restore();
 

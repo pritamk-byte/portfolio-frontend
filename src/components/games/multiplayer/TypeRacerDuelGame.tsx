@@ -96,7 +96,18 @@ export default function TypeRacerDuelGame({
     return () => clearInterval(t);
   }, [isHost, st, room.players, updateRoom]);
 
-  if (!st) return null;
+  useEffect(() => {
+    setTyped('');
+  }, [st?.startedAt]);
+
+  if (!st || !st.prompt) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#10131b] text-zinc-300 select-none">
+        <div className="w-7 h-7 rounded-full border-2 border-indigo-400/30 border-t-indigo-400 animate-spin" />
+        <div className="text-xs text-zinc-400">Preparing track prompt...</div>
+      </div>
+    );
+  }
 
   const elapsedSec = Math.max(0.5, (now - st.startedAt) / 1000);
   const myMetrics = computeTypingMetrics(typed, st.prompt, elapsedSec);

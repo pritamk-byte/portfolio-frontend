@@ -20,6 +20,7 @@ interface SpyCard {
 }
 
 interface SpyWordsState {
+  boardId: number;
   cards: SpyCard[];
   turn: 'red' | 'blue';
   currentClue: { word: string; count: number; guessesLeft: number } | null;
@@ -37,6 +38,7 @@ function createSpyState(bank: CodenamesBankData | null, category = 'All'): SpyWo
     'assassin',
   ].sort(() => Math.random() - 0.5) as CardRole[];
   return {
+    boardId: Date.now() + Math.floor(Math.random() * 1000),
     cards: words.map((word, idx) => ({ word, role: roles[idx], revealed: false })),
     turn: 'red',
     currentClue: null,
@@ -59,6 +61,8 @@ export default function SpyWordsGame({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [categories, setCategories] = useState<string[]>(['All']);
   const [bankCount, setBankCount] = useState<number | null>(null);
+  const [bankLoaded, setBankLoaded] = useState(false);
+  const [pendingResetFromId, setPendingResetFromId] = useState<number | null>(null);
   const bankRef = useRef<CodenamesBankData | null>(null);
   const initStartedRef = useRef(false);
 
@@ -69,6 +73,7 @@ export default function SpyWordsGame({
       bankRef.current = bank;
       setCategories(['All', ...Object.keys(bank.categories)]);
       setBankCount(bank.totalUnique);
+      setBankLoaded(true);
     });
     return () => {
       active = false;
@@ -101,8 +106,29 @@ export default function SpyWordsGame({
   const st = room.state;
 
   const myPlayer = room.players.find((p) => p.id === playerId);
+  const isRoleVerified = Boolean(
+    myPlayer && (myPlayer.role === 'spymaster' || myPlayer.role === 'operative')
+  );
+  const isTransitioningReset =
+    pendingResetFromId !== null && st?.boardId === pendingResetFromId;
+  const isReady = Boolean(
+    st &&
+      Array.isArray(st.cards) &&
+      st.cards.length === 25 &&
+      isRoleVerified &&
+      !isTransitioningReset &&
+      (!isHost || bankLoaded || st.boardId)
+  );
+
+  useEffect(() => {
+    if (pendingResetFromId !== null && st?.boardId && st.boardId !== pendingResetFromId) {
+      setPendingResetFromId(null);
+    }
+  }, [pendingResetFromId, st?.boardId]);
+
   const myTeam: 'red' | 'blue' = myPlayer?.team === 'blue' ? 'blue' : 'red';
-  const myRole: 'spymaster' | 'operative' = myPlayer?.role === 'spymaster' ? 'spymaster' : 'operative';
+  const myRole: 'spymaster' | 'operative' =
+    isRoleVerified && myPlayer?.role === 'spymaster' ? 'spymaster' : 'operative';
 
   const redHumans = room.players.filter((p) => !p.isBot && (p.team || 'red') === 'red');
   const blueHumans = room.players.filter((p) => !p.isBot && p.team === 'blue');
@@ -141,6 +167,7 @@ export default function SpyWordsGame({
             return {
               ...prev,
               state: {
+                ...s,
                 cards,
                 turn: nextTurn,
                 currentClue: null,
@@ -184,7 +211,16 @@ export default function SpyWordsGame({
     }
   }, [isHost, st, activeTeamHumans.length, activeTeamHasSpymaster, activeTeamHasOperative, updateRoom]);
 
-  if (!st) return null;
+  if (!isReady || !st) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#111218] text-zinc-300 select-none p-6">
+        <div className="w-8 h-8 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
+        <div className="text-xs font-medium tracking-wide text-zinc-400">
+          Syncing teams &amp; encrypted keycard...
+        </div>
+      </div>
+    );
+  }
 
   const redLeft = st.cards.filter((c) => c.role === 'red' && !c.revealed).length;
   const blueLeft = st.cards.filter((c) => c.role === 'blue' && !c.revealed).length;
@@ -278,7 +314,7 @@ export default function SpyWordsGame({
 
         return {
           ...prev,
-          state: { cards, turn: nextTurn, currentClue: nextClue, winner, log },
+          state: { ...s, cards, turn: nextTurn, currentClue: nextClue, winner, log },
         };
       },
       true,
@@ -343,6 +379,7 @@ export default function SpyWordsGame({
                 onChange={(e) => {
                   const cat = e.target.value;
                   setSelectedCategory(cat);
+                  setPendingResetFromId(st.boardId ?? null);
                   updateRoom((p) => ({ ...p, state: createSpyState(bankRef.current, cat) }), true, true);
                 }}
                 title={bankCount ? `${bankCount.toLocaleString()} words loaded` : 'Word Category'}
@@ -356,7 +393,10 @@ export default function SpyWordsGame({
               </select>
               <button
                 type="button"
-                onClick={() => updateRoom((p) => ({ ...p, state: createSpyState(bankRef.current, selectedCategory) }), true, true)}
+                onClick={() => {
+                  setPendingResetFromId(st.boardId ?? null);
+                  updateRoom((p) => ({ ...p, state: createSpyState(bankRef.current, selectedCategory) }), true, true);
+                }}
                 className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
                 title="New Non-Repeating Word Grid"
               >
@@ -424,7 +464,8 @@ export default function SpyWordsGame({
       {/* 5x5 Word Grid */}
       <div className="grid grid-cols-5 gap-1.5 sm:gap-2 flex-1 min-h-0 max-w-3xl w-full mx-auto">
         {st.cards.map((card, idx) => {
-          const showKey = myRole === 'spymaster' || Boolean(st.winner);
+          const isMatchCompleted = Boolean(st.winner) && st.cards.some((c) => c.revealed);
+          const showKey = isReady && (myRole === 'spymaster' || isMatchCompleted);
           const showRole = card.revealed || showKey;
           const roleClass = !showRole
             ? 'bg-[#1e222d] hover:bg-[#2a3040] border-white/15 text-zinc-100'
