@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { WALLPAPERS, notifyOS } from '@/lib/portfolioData';
 import { useOS } from '@/context/OSContext';
+import { WIDGET_CATALOG, getSavedWidgets, setSavedWidgets, type DesktopWidgetId } from './DesktopWidgets';
 
 type SettingsTab = 'appearance' | 'wallpaper' | 'dock' | 'displays' | 'about';
 
@@ -25,6 +26,7 @@ export default function SystemSettings() {
 
   const [brightness, setBrightness] = useState(100);
   const [volume, setVolume] = useState(25);
+  const [widgets, setWidgets] = useState<DesktopWidgetId[]>(['clock']);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('pritam_os_theme');
@@ -56,6 +58,10 @@ export default function SystemSettings() {
     const sVol = localStorage.getItem('pritam_os_volume');
     if (sVol !== null) setVolume(parseInt(sVol) || 25);
 
+    setWidgets(getSavedWidgets());
+    const syncWidgets = () => setWidgets(getSavedWidgets());
+    window.addEventListener('desktop-widgets-updated', syncWidgets);
+
     const handleTabSwitch = (e: Event) => {
       const tab = (e as CustomEvent<SettingsTab>).detail;
       if (tab) setActiveTab(tab);
@@ -76,6 +82,7 @@ export default function SystemSettings() {
       window.removeEventListener('settings-tab', handleTabSwitch);
       window.removeEventListener('theme-change', handleThemeSync);
       window.removeEventListener('wallpaper-updated', handleWpSync);
+      window.removeEventListener('desktop-widgets-updated', syncWidgets);
     };
   }, []);
 
@@ -382,6 +389,32 @@ export default function SystemSettings() {
                   <div className="text-xs opacity-60">Play subtle acoustic feedback on window open and click.</div>
                 </div>
                 <ToggleSwitch checked={soundsEnabled} onChange={toggleSounds} />
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-semibold mb-1">Desktop Widgets</h3>
+              <p className="text-xs opacity-60 mb-3">Show or hide lightweight floating widgets on the desktop.</p>
+              <div className="bg-os-panel border border-os-border rounded-xl divide-y divide-os-border">
+                {WIDGET_CATALOG.map((w) => {
+                  const active = widgets.includes(w.id);
+                  return (
+                    <div key={w.id} className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <div className="font-medium">{w.label}</div>
+                        <div className="text-xs opacity-60">{w.description}</div>
+                      </div>
+                      <ToggleSwitch
+                        checked={active}
+                        onChange={() => {
+                          const next = active ? widgets.filter((id) => id !== w.id) : [...widgets, w.id];
+                          setWidgets(next);
+                          setSavedWidgets(next);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

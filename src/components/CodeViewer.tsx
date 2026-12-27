@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import {
   FileCode2, Database, Code, ChevronRight, ChevronDown,
   LayoutPanelLeft, X, GitBranch, RefreshCw, XCircle, AlertTriangle,
-  TerminalSquare, Play, Search, Menu, FileJson, FileText, Terminal, Copy, Check, Loader2, RotateCcw
+  TerminalSquare, Play, Search, Menu, FileJson, FileText, Terminal, Copy, Check, Loader2, RotateCcw, Settings
 } from 'lucide-react';
 import {
   VIRTUAL_FILES, PORTFOLIO_PROFILE, PORTFOLIO_PROJECTS, PORTFOLIO_SKILLS,
@@ -164,10 +164,18 @@ interface TermLine {
 }
 
 const COMMITS = [
-  { hash: 'a82e9c4', msg: 'feat: Monaco Editor + Piston API execution', time: 'just now' },
+  { hash: 'a82e9c4', msg: 'feat: Monaco Editor + In-Browser JS/TS + Custom Runner', time: 'just now' },
   { hash: '9f4a2c1', msg: 'feat: interactive VS Code console + JS sandbox', time: '2h ago' },
   { hash: '7e3b10d', msg: 'fix: MRU window stacking & viewport bounds', time: '5h ago' },
 ];
+
+const RUNNER_URL_STORAGE_KEY = 'pritam_os_runner_url';
+
+function stripBasicTypeAnnotations(tsCode: string): string {
+  return tsCode
+    .replace(/:\s*(?:string|number|boolean|any|unknown|void|never)\b/g, '')
+    .replace(/:\s*Array<[^>]+>/g, '');
+}
 
 export default function CodeViewer() {
   const [files, setFiles] = useState<EditorFile[]>(INITIAL_FILES);
@@ -198,16 +206,19 @@ export default function CodeViewer() {
   const [activeLine, setActiveLine] = useState(1);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [runnerUrl, setRunnerUrl] = useState('');
+  const [runnerModalOpen, setRunnerModalOpen] = useState(false);
+  const [runnerDraft, setRunnerDraft] = useState('');
 
   const [termInput, setTermInput] = useState('');
   const [termHistory, setTermHistory] = useState<TermLine[]>([
-    { type: 'info', text: 'Pritam_OS Monaco + Piston Runtime Ready — Click ▶ Run to execute Java, Python, C, C++, or JS.' },
+    { type: 'info', text: 'Pritam_OS Monaco Ready — Built-in In-Browser JS/TS Runner active. Configure a Self-Hosted HTTPS Runner for Java, Python, C, and C++.' },
   ]);
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
   const [cmdHistIdx, setCmdHistIdx] = useState(-1);
   const [outputLogs, setOutputLogs] = useState<string[]>([
     '[VS Code] Monaco Editor initialized.',
-    '[Piston] Connected to https://emkc.org/api/v2/piston/execute',
+    '[Runner] In-Browser JS/TS sandbox ready. Self-hosted HTTPS runner optional for Java/Python/C/C++.',
   ]);
 
   const termScrollRef = useRef<HTMLDivElement>(null);
@@ -218,6 +229,9 @@ export default function CodeViewer() {
 
   useEffect(() => {
     setIsLightTheme(localStorage.getItem('pritam_os_theme') === 'Light');
+    const savedRunner = localStorage.getItem(RUNNER_URL_STORAGE_KEY) || '';
+    setRunnerUrl(savedRunner);
+    setRunnerDraft(savedRunner);
     const onTheme = (e: Event) => {
       const next = (e as CustomEvent<string>).detail;
       setIsLightTheme(next === 'Light');
@@ -268,72 +282,112 @@ export default function CodeViewer() {
     notifyOS('VS Code', `Reset ${activeFile.name} to starter code`, 'info');
   };
 
+  const saveRunnerUrl = (url: string) => {
+    const trimmed = url.trim();
+    setRunnerUrl(trimmed);
+    setRunnerDraft(trimmed);
+    if (trimmed) localStorage.setItem(RUNNER_URL_STORAGE_KEY, trimmed);
+    else localStorage.removeItem(RUNNER_URL_STORAGE_KEY);
+    setRunnerModalOpen(false);
+    notifyOS('VS Code Runner', trimmed ? 'Self-hosted runner URL saved' : 'Switched to In-Browser runner only', 'info');
+  };
+
   const handleRunActiveFile = async () => {
     if (!activeFile || isRunning) return;
     setTerminalOpen(true);
     setBottomTab('terminal');
 
+    // Always run JavaScript / TypeScript locally in-browser if no self-hosted runner is forced
+    const isJsOrTs = activeFile.monacoLang === 'javascript' || activeFile.monacoLang === 'typescript';
+
     if (activeFile.pistonLang && activeFile.pistonVersion) {
-      setIsRunning(true);
-      setTermHistory((prev) => [
-        ...prev,
-        { type: 'input', text: `pritam@os:~/workspace$ piston run ${activeFile.name} (${activeFile.pistonLang} ${activeFile.pistonVersion})` },
-      ]);
-
-      const payload = {
-        language: activeFile.pistonLang,
-        version: activeFile.pistonVersion,
-        files: [{ name: activeFile.name, content: activeFile.content }],
-        stdin: stdinValue,
-      };
-
-      const startMs = performance.now();
-      try {
-        let res: Response;
-        try {
-          res = await fetch('https://emkc.org/api/v2/piston/execute', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-        } catch {
-          res = await fetch('/api/execute', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-        }
-
-        const data = await res.json();
-        const elapsed = Math.round(performance.now() - startMs);
-        const lines: TermLine[] = [];
-
-        if (!res.ok) {
-          lines.push({ type: 'error', text: data?.message || `Piston API error (${res.status}).` });
-          if (activeFile.pistonLang === 'javascript') {
-            const localRes = safeEvaluateJS(activeFile.content);
-            localRes.output.forEach((o) => lines.push({ type: 'success', text: `[Local Fallback] ${o}` }));
-            if (localRes.error) lines.push({ type: 'error', text: localRes.error });
-          }
-        } else {
-          if (data.compile?.stderr) lines.push({ type: 'error', text: `[Compile Error]\n${data.compile.stderr.trimEnd()}` });
-          if (data.compile?.stdout) lines.push({ type: 'info', text: data.compile.stdout.trimEnd() });
-          if (data.run?.stdout) lines.push({ type: 'success', text: data.run.stdout.trimEnd() });
-          if (data.run?.stderr) lines.push({ type: 'error', text: data.run.stderr.trimEnd() });
-          const exitCode = data.run?.code ?? data.compile?.code ?? 0;
-          lines.push({ type: exitCode === 0 ? 'info' : 'error', text: `Process exited with code ${exitCode} in ${elapsed}ms` });
-        }
-
-        setTermHistory((prev) => [...prev, ...lines]);
-        setOutputLogs((prev) => [...prev, `[Piston ${new Date().toLocaleTimeString()}] Ran ${activeFile.name} (${elapsed}ms)`]);
-      } catch (err) {
+      if (runnerUrl.trim()) {
+        setIsRunning(true);
         setTermHistory((prev) => [
           ...prev,
-          { type: 'error', text: `Execution failed: ${err instanceof Error ? err.message : 'Network error reaching Piston API'}` },
+          { type: 'input', text: `pritam@os:~/workspace$ run ${activeFile.name} via custom runner (${activeFile.pistonLang})` },
         ]);
-      } finally {
-        setIsRunning(false);
+
+        const payload = {
+          runnerUrl: runnerUrl.trim(),
+          language: activeFile.pistonLang,
+          version: activeFile.pistonVersion,
+          files: [{ name: activeFile.name, content: activeFile.content }],
+          stdin: stdinValue,
+        };
+
+        const startMs = performance.now();
+        try {
+          const res = await fetch('/api/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => null);
+          const elapsed = Math.round(performance.now() - startMs);
+          const lines: TermLine[] = [];
+
+          if (!res.ok) {
+            lines.push({ type: 'error', text: data?.message || `Self-hosted runner error (${res.status}).` });
+            if (isJsOrTs) {
+              const localRes = safeEvaluateJS(
+                activeFile.monacoLang === 'typescript' ? stripBasicTypeAnnotations(activeFile.content) : activeFile.content
+              );
+              localRes.output.forEach((o) => lines.push({ type: 'success', text: `[In-Browser JS] ${o}` }));
+              if (localRes.error) lines.push({ type: 'error', text: localRes.error });
+            }
+          } else {
+            if (data?.compile?.stderr) lines.push({ type: 'error', text: `[Compile Error]\n${data.compile.stderr.trimEnd()}` });
+            if (data?.compile?.stdout) lines.push({ type: 'info', text: data.compile.stdout.trimEnd() });
+            if (data?.run?.stdout) lines.push({ type: 'success', text: data.run.stdout.trimEnd() });
+            if (data?.run?.stderr) lines.push({ type: 'error', text: data.run.stderr.trimEnd() });
+            const exitCode = data?.run?.code ?? data?.compile?.code ?? 0;
+            lines.push({ type: exitCode === 0 ? 'info' : 'error', text: `Process exited with code ${exitCode} in ${elapsed}ms` });
+          }
+
+          setTermHistory((prev) => [...prev, ...lines]);
+          setOutputLogs((prev) => [...prev, `[Runner ${new Date().toLocaleTimeString()}] Executed ${activeFile.name} (${elapsed}ms)`]);
+        } catch (err) {
+          setTermHistory((prev) => [
+            ...prev,
+            { type: 'error', text: `Execution failed: ${err instanceof Error ? err.message : 'Unable to reach self-hosted runner.'}` },
+          ]);
+        } finally {
+          setIsRunning(false);
+        }
+        return;
       }
+
+      if (isJsOrTs) {
+        const startMs = performance.now();
+        const codeToRun = activeFile.monacoLang === 'typescript' ? stripBasicTypeAnnotations(activeFile.content) : activeFile.content;
+        const localRes = safeEvaluateJS(codeToRun);
+        const elapsed = Math.round(performance.now() - startMs);
+        const lines: TermLine[] = [
+          { type: 'input', text: `pritam@os:~/workspace$ node ${activeFile.name} (In-Browser Sandbox)` },
+          ...localRes.output.map((o) => ({ type: 'success' as const, text: o })),
+        ];
+        if (localRes.error) lines.push({ type: 'error', text: localRes.error });
+        lines.push({ type: localRes.error ? 'error' : 'info', text: `Completed in ${elapsed}ms` });
+        setTermHistory((prev) => [...prev, ...lines]);
+        setOutputLogs((prev) => [...prev, `[In-Browser JS ${new Date().toLocaleTimeString()}] Ran ${activeFile.name} (${elapsed}ms)`]);
+        return;
+      }
+
+      // No self-hosted runner URL configured for Java/Python/C/C++
+      setTermHistory((prev) => [
+        ...prev,
+        { type: 'input', text: `pritam@os:~/workspace$ run ${activeFile.name}` },
+        {
+          type: 'info',
+          text: `${activeFile.lang} requires an external compiler runtime (public emkc.org Piston API is whitelist-only).`,
+        },
+        {
+          type: 'output',
+          text: 'Tip: Open "Runner Settings" (gear icon top-right) to add your self-hosted HTTPS Piston/runner URL, or switch to about.js for instant In-Browser JS execution.',
+        },
+      ]);
+      setOutputLogs((prev) => [...prev, `[Runner] Prompted runner setup for ${activeFile.name} (${activeFile.lang})`]);
       return;
     }
 
@@ -622,10 +676,17 @@ export default function CodeViewer() {
                   onClick={handleRunActiveFile}
                   disabled={isRunning}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white transition-colors"
-                  title="Execute via Piston API"
+                  title="Run Active File (In-Browser JS or Custom Self-Hosted Runner)"
                 >
                   {isRunning ? <Loader2 size={11} className="animate-spin" /> : <Play size={11} />}
                   <span>{isRunning ? 'Running...' : 'Run'}</span>
+                </button>
+                <button
+                  onClick={() => { setRunnerDraft(runnerUrl); setRunnerModalOpen((v) => !v); }}
+                  className={`p-1.5 rounded transition-colors ${runnerUrl ? 'text-emerald-400 hover:bg-white/10' : 'text-zinc-400 hover:text-white hover:bg-white/10'}`}
+                  title="Configure Self-Hosted Runner URL"
+                >
+                  <Settings size={13} />
                 </button>
                 <button onClick={resetActiveFile} className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-white/10 transition-colors" title="Reset Starter Code">
                   <RotateCcw size={13} />
@@ -770,7 +831,9 @@ export default function CodeViewer() {
           <button onClick={() => { setActivityTab('git'); setSidebarOpen(true); }} className="flex items-center gap-1 hover:bg-white/20 px-1.5 rounded">
             <GitBranch size={12} /> main*
           </button>
-          <span className="hidden sm:flex items-center gap-1 opacity-90"><RefreshCw size={11} /> Piston v2 Ready</span>
+          <span className="hidden sm:flex items-center gap-1 opacity-90">
+            <RefreshCw size={11} /> {runnerUrl ? 'Custom Runner Active' : 'In-Browser JS Sandbox'}
+          </span>
           <span className="flex items-center gap-1 opacity-90"><XCircle size={11} /> 0 <AlertTriangle size={11} /> 0</span>
         </div>
         <div className="flex items-center gap-3">
@@ -782,6 +845,41 @@ export default function CodeViewer() {
           </button>
         </div>
       </div>
+
+      {runnerModalOpen && (
+        <div className="absolute top-11 right-3 z-40 w-80 bg-[#252526] border border-[#444] rounded-xl shadow-2xl p-3.5 text-xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-white">Self-Hosted Runner URL</span>
+            <button onClick={() => setRunnerModalOpen(false)} className="text-zinc-400 hover:text-white">
+              <X size={14} />
+            </button>
+          </div>
+          <p className="text-[11px] text-zinc-400 leading-relaxed">
+            JavaScript &amp; TypeScript run locally in-browser. For Java, Python, C, and C++, enter an HTTPS self-hosted Piston-compatible <code className="text-sky-300">/execute</code> URL:
+          </p>
+          <input
+            type="url"
+            value={runnerDraft}
+            onChange={(e) => setRunnerDraft(e.target.value)}
+            placeholder="https://your-piston-host.example.com/api/v2/execute"
+            className="w-full bg-[#1a1a1a] border border-[#3d3d3d] rounded-lg px-2.5 py-1.5 text-[11px] text-white font-mono outline-none focus:border-blue-500"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              onClick={() => saveRunnerUrl('')}
+              className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-300 text-[11px]"
+            >
+              Clear
+            </button>
+            <button
+              onClick={() => saveRunnerUrl(runnerDraft)}
+              className="px-3 py-1 rounded bg-[#0058d0] hover:bg-blue-500 text-white text-[11px] font-semibold"
+            >
+              Save URL
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

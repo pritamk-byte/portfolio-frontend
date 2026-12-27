@@ -495,9 +495,9 @@ export default function InteractiveTerminal() {
         launchpad: 'launchpad', github: 'github',
         appstore: 'appstore', store: 'appstore',
         chess: 'chess', '2048': 'game2048', game2048: 'game2048',
-        typing: 'typing-check', 'typing-check': 'typing-check',
-        'code-typing': 'code-typing', calendar: 'calendar', clock: 'clock',
-        json: 'json-tool', regex: 'regex-tester', kanban: 'kanban',
+        typing: 'typing-trainer', 'typing-trainer': 'typing-trainer', 'typing-check': 'typing-check',
+        gamehub: 'gamehub', multiplayer: 'gamehub', gallery: 'gallery', snapshots: 'gallery',
+        calendar: 'calendar', clock: 'clock', regex: 'regex-tester', kanban: 'kanban',
       };
 
       const regMatch = APP_REGISTRY.find(

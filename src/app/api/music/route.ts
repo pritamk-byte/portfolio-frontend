@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get('q')?.trim() || 'lofi coding beats';
+  const rawQuery = searchParams.get('q')?.trim() || 'lofi coding beats';
+  const query = rawQuery.slice(0, 100);
 
   try {
     const res = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=15`,
-      { next: { revalidate: 300 } }
+      { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) }
     );
     if (!res.ok) {
-      return NextResponse.json({ tracks: [], error: `Upstream HTTP ${res.status}` }, { status: 502 });
+      return NextResponse.json({ tracks: [], error: 'Upstream music service unavailable' }, { status: 502 });
     }
     const data = await res.json();
     const tracks = (data.results || [])
@@ -26,9 +27,9 @@ export async function GET(request: Request) {
       }));
 
     return NextResponse.json({ tracks });
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { tracks: [], error: err instanceof Error ? err.message : 'Stream fetch failed' },
+      { tracks: [], error: 'Unable to fetch online music stream right now' },
       { status: 502 }
     );
   }

@@ -1,6 +1,25 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw, Trophy, Undo2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import HowToPlayModal, { HowToPlayButton } from './HowToPlayModal';
+
+const GAME2048_HOW_TO = [
+  {
+    heading: 'Goal',
+    items: [
+      'Slide numbered tiles across the 4×4 grid. When two matching tiles collide, they merge into their sum (2 + 2 = 4, ..., 1024 + 1024 = 2048).',
+      'Reach the 2048 tile to win — or tap "Keep Playing" to push for an even higher personal record!',
+    ],
+  },
+  {
+    heading: 'Controls',
+    items: [
+      'Desktop: Arrow Keys or W A S D to slide all tiles in a direction.',
+      'Mobile: Use the directional buttons below the board.',
+      'Undo steps back one move whenever you want to recover from a mis-slide.',
+    ],
+  },
+];
 
 const BEST_SCORE_KEY = 'pritam_os_2048_best';
 
@@ -85,6 +104,7 @@ export default function Game2048({ isActiveWindow = true }: { isActiveWindow?: b
   const [bestScore, setBestScore] = useState(0);
   const [gameOver, setGameOver] = useState(false);
   const [won, setWon] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(BEST_SCORE_KEY);
@@ -175,6 +195,7 @@ export default function Game2048({ isActiveWindow = true }: { isActiveWindow?: b
             <div className="text-[9px] uppercase text-amber-400 flex items-center gap-1"><Trophy size={10} /> Best</div>
             <div className="text-sm font-bold text-amber-300">{bestScore}</div>
           </div>
+          <HowToPlayButton compact onClick={() => setHelpOpen(true)} />
         </div>
       </div>
 
@@ -225,6 +246,15 @@ export default function Game2048({ isActiveWindow = true }: { isActiveWindow?: b
           <button onClick={() => move('right')} className="p-2 rounded-lg bg-white/10 hover:bg-white/20"><ArrowRight size={14} /></button>
         </div>
       </div>
+
+      <HowToPlayModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="How to Play 2048"
+        subtitle="Sliding number merge puzzle"
+        sections={GAME2048_HOW_TO}
+        tip="Keep your largest tile anchored in one corner (such as bottom-right) and avoid pressing the opposite direction unless forced."
+      />
     </div>
   );
 }

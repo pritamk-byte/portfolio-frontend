@@ -1,6 +1,32 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Flag, Bomb, RotateCcw, ShieldAlert, Clock, Trophy } from 'lucide-react';
+import HowToPlayModal, { HowToPlayButton } from './games/HowToPlayModal';
+
+const MINESWEEPER_HOW_TO = [
+  {
+    heading: 'Goal',
+    items: [
+      'Reveal every safe square without clicking a hidden mine (or place flags on mines to mark danger).',
+      'Your first click is always guaranteed safe and automatically opens a clear starting pocket.',
+    ],
+  },
+  {
+    heading: 'What Do the Numbers Mean?',
+    items: [
+      'Every revealed number (1 to 8) tells you the EXACT count of mines hidden inside the 8 squares touching it (up, down, left, right, and all 4 diagonals).',
+      'Example: if a square shows "1" and touches only 1 unrevealed tile, that tile is 100% a mine!',
+      'Blank revealed squares have 0 neighboring mines and auto-expand safely.',
+    ],
+  },
+  {
+    heading: 'Controls (Desktop & Mobile)',
+    items: [
+      'Desktop: Left-click a tile to reveal it. Right-click a tile to place or remove a red Flag.',
+      'Mobile / Touch: Tap a tile to reveal it. Tap the "Flag Mode" button below to toggle flagging, or press and hold (long-press) any tile to flag it!',
+    ],
+  },
+];
 
 type Difficulty = 'Easy' | 'Medium' | 'Hard';
 const DIFFICULTY_CONFIG: Record<Difficulty, { cols: number; rows: number; mines: number }> = {
@@ -78,6 +104,9 @@ export default function CyberSweeper() {
   const [elapsed, setElapsed] = useState(0);
   const [bestTime, setBestTime] = useState<number | null>(null);
   const [wins, setWins] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressFiredRef = useRef(false);
 
   const initBoard = useCallback((diff: Difficulty = difficulty) => {
     const c = DIFFICULTY_CONFIG[diff];
@@ -208,6 +237,7 @@ export default function CyberSweeper() {
           <button onClick={() => initBoard(difficulty)} className="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-md transition-colors" title="Restart Game">
             <RotateCcw size={15} />
           </button>
+          <HowToPlayButton compact onClick={() => setHelpOpen(true)} />
         </div>
       </div>
 
@@ -229,8 +259,28 @@ export default function CyberSweeper() {
             row.map((cell, x) => (
               <div
                 key={`${x}-${y}`}
-                onClick={() => revealCell(x, y)}
+                onClick={() => {
+                  if (longPressFiredRef.current) {
+                    longPressFiredRef.current = false;
+                    return;
+                  }
+                  revealCell(x, y);
+                }}
                 onContextMenu={(e) => { e.preventDefault(); toggleFlagAt(x, y); }}
+                onTouchStart={() => {
+                  longPressFiredRef.current = false;
+                  if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = setTimeout(() => {
+                    longPressFiredRef.current = true;
+                    toggleFlagAt(x, y);
+                  }, 420);
+                }}
+                onTouchEnd={() => {
+                  if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                }}
+                onTouchMove={() => {
+                  if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                }}
                 className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center text-xs font-bold cursor-pointer transition-colors duration-100 ${
                   cell.isRevealed
                     ? cell.isMine
@@ -275,8 +325,17 @@ export default function CyberSweeper() {
         >
           <Flag size={11} /> Flag Mode: {flagMode ? 'ON' : 'OFF'}
         </button>
-        <span className="hidden sm:inline">[ CLICK ] Reveal • [ RIGHT-CLICK ] Flag</span>
+        <span className="hidden sm:inline">[ LEFT-CLICK ] Reveal • [ RIGHT-CLICK ] Flag</span>
       </div>
+
+      <HowToPlayModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="How to Play Minesweeper"
+        subtitle="Beginner's guide to clearing the minefield"
+        sections={MINESWEEPER_HOW_TO}
+        tip="Look for corner '1's touching only one unopened square — flag it immediately, then all adjacent safe squares touching that same '1' can be revealed!"
+      />
     </div>
   );
 }

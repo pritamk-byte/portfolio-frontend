@@ -1,6 +1,24 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Trophy, RotateCcw, Play, Pause, Gamepad2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Zap } from 'lucide-react';
+import HowToPlayModal, { HowToPlayButton } from './games/HowToPlayModal';
+
+const SNAKE_HOW_TO = [
+  {
+    heading: 'Goal',
+    items: [
+      'Eat glowing pink energy nodes to grow longer and add +10 points per node.',
+      'Avoid colliding with your own snake tail. In Solid Walls mode, hitting the arena edge also ends the run; in Wrap mode, walls teleport you across!',
+    ],
+  },
+  {
+    heading: 'Controls',
+    items: [
+      'Desktop: Arrow Keys or W A S D to steer. Press Space to Start, Pause, or Resume.',
+      'Mobile: Use the directional D-pad buttons at the bottom and tap Start / Pause.',
+    ],
+  },
+];
 
 const GRID_SIZE = 20;
 const CANVAS_SIZE = 400;
@@ -50,6 +68,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
   const [isPaused, setIsPaused] = useState(true);
   const [speed, setSpeed] = useState<SpeedLevel>('Normal');
   const [wrapWalls, setWrapWalls] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(HIGH_SCORE_KEY);
@@ -259,6 +278,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
           <div className="text-xs font-mono bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1 text-amber-300">
             <Trophy size={12} /> {highScore}
           </div>
+          <HowToPlayButton compact onClick={() => setHelpOpen(true)} />
         </div>
       </div>
 
@@ -327,6 +347,15 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
           <button onClick={() => queueDirection({ x: 1, y: 0 })} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"><ArrowRight size={14} /></button>
         </div>
       </div>
+
+      <HowToPlayModal
+        isOpen={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="How to Play Canvas Snake"
+        subtitle="60 FPS arcade snake"
+        sections={SNAKE_HOW_TO}
+        tip="Switch speed between Chill, Normal, and Turbo anytime — your highest score saves automatically."
+      />
     </div>
   );
 }

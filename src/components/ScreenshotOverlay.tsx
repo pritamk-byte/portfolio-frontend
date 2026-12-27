@@ -4,6 +4,7 @@ import { Camera, Download, X } from 'lucide-react';
 import { useOS } from '@/context/OSContext';
 import { getAppById } from '@/lib/appRegistry';
 import { PORTFOLIO_PROFILE, notifyOS } from '@/lib/portfolioData';
+import { saveToMediaVault } from '@/lib/mediaVault';
 
 export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean }) {
   const { activeApp, openApps, screenshotTriggerSeq, triggerScreenshot } = useOS();
@@ -106,7 +107,9 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
       ctx.fillText(`Engineer: ${PORTFOLIO_PROFILE.name} — ${PORTFOLIO_PROFILE.role}`, 180, 280);
       ctx.fillText(`Captured: ${new Date().toLocaleString()}`, 180, 320);
 
-      setShotPreviewUrl(canvas.toDataURL('image/png'));
+      const dataUrl = canvas.toDataURL('image/png');
+      saveToMediaVault('screenshot', dataUrl);
+      setShotPreviewUrl(dataUrl);
       previewTimerRef.current = setTimeout(() => setShotPreviewUrl(null), 6500);
     }
   }, [screenshotTriggerSeq, isUnlocked]);
@@ -143,10 +146,16 @@ export default function ScreenshotOverlay({ isUnlocked }: { isUnlocked: boolean 
               onClick={() => notifyOS('Screenshot', 'PNG downloaded', 'success')}
               className="flex-1 py-1.5 rounded-lg bg-[#0058d0] hover:bg-blue-500 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
             >
-              <Download size={12} /> Save PNG
+              <Download size={12} /> Save
             </a>
-            <button onClick={dismissPreview} className="px-3 py-1.5 rounded-lg bg-white/10 text-os-text text-[11px]">
-              Dismiss
+            <button
+              onClick={() => {
+                dismissPreview();
+                window.dispatchEvent(new CustomEvent('launch-app', { detail: 'gallery' }));
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-os-text text-[11px]"
+            >
+              Gallery
             </button>
           </div>
         </div>

@@ -2,11 +2,12 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Command, ArrowRight, Folder, EyeOff, Eye, Trash2, X, Moon, RotateCcw, Power,
-  Image as ImageIcon, Wifi, WifiOff, BatteryMedium, Loader2, ShoppingBag, Camera
+  Image as ImageIcon, Wifi, WifiOff, BatteryMedium, Loader2, ShoppingBag, Camera, Check, LayoutGrid
 } from 'lucide-react';
 import { WALLPAPERS, notifyOS } from '@/lib/portfolioData';
 import { getAppById } from '@/lib/appRegistry';
 import { useOS } from '@/context/OSContext';
+import DesktopWidgets, { WIDGET_CATALOG, getSavedWidgets, setSavedWidgets, type DesktopWidgetId } from './DesktopWidgets';
 
 const EXPIRATION_TIME_MS = 60 * 60 * 1000;
 
@@ -248,6 +249,7 @@ export default function Hero() {
   const [showIcons, setShowIcons] = useState(true);
   const [showDock, setShowDock] = useState(true);
   const [customFolders, setCustomFolders] = useState<any[]>([]);
+  const [activeWidgets, setActiveWidgets] = useState<DesktopWidgetId[]>(['clock']);
 
   const loadCustomFolders = () => {
     const savedCustomIcons = localStorage.getItem('pritam_os_custom_folders');
@@ -406,6 +408,9 @@ export default function Hero() {
     }
 
     loadCustomFolders();
+    setActiveWidgets(getSavedWidgets());
+    const syncWidgets = () => setActiveWidgets(getSavedWidgets());
+    window.addEventListener('desktop-widgets-updated', syncWidgets);
 
     const lastActive = localStorage.getItem('pritam_os_last_active');
     const now = Date.now();
@@ -502,6 +507,7 @@ export default function Hero() {
       window.removeEventListener('system-sleep', handleSystemSleep);
       window.removeEventListener('system-shutdown', handleSystemShutdown);
       window.removeEventListener('system-restart', handleSystemRestart);
+      window.removeEventListener('desktop-widgets-updated', syncWidgets);
     };
   }, []);
 
@@ -623,6 +629,13 @@ export default function Hero() {
     setSelectedIcon(id);
   };
 
+  const toggleWidget = (widgetId: DesktopWidgetId) => {
+    const curr = getSavedWidgets();
+    const next = curr.includes(widgetId) ? curr.filter((w) => w !== widgetId) : [...curr, widgetId];
+    setSavedWidgets(next);
+    setActiveWidgets(next);
+  };
+
   const toggleIcons = () => {
     const newVal = !showIcons;
     setShowIcons(newVal);
@@ -701,6 +714,8 @@ export default function Hero() {
         onClick={() => setSelectedIcon(null)}
       >
         <WallpaperLayer activeIdx={desktopWpIdx} />
+
+        <DesktopWidgets visible={bootStage === 'desktop'} />
 
         <div className={`absolute inset-0 z-10 transition-opacity duration-300 ${bootStage === 'desktop' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
           {showIcons && (
@@ -808,6 +823,22 @@ export default function Hero() {
                   <span>{showDock ? 'Hide Dock' : 'Show Dock'}</span>
                   {showDock ? <EyeOff size={12} className="opacity-60 group-hover:opacity-100" /> : <Eye size={12} className="opacity-60 group-hover:opacity-100" />}
                 </button>
+                <div className="px-4 py-1 opacity-50 font-semibold text-[10px] tracking-wider uppercase flex items-center gap-1.5">
+                  <LayoutGrid size={10} /> Desktop Widgets
+                </div>
+                {WIDGET_CATALOG.map((w) => {
+                  const enabled = activeWidgets.includes(w.id);
+                  return (
+                    <button
+                      key={w.id}
+                      className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center"
+                      onClick={() => toggleWidget(w.id)}
+                    >
+                      <span>{w.label}</span>
+                      {enabled && <Check size={12} className="text-emerald-400" />}
+                    </button>
+                  );
+                })}
                 <div className="h-px bg-os-border my-1"></div>
                 <div className="px-4 py-1 opacity-50 font-semibold text-[10px] tracking-wider uppercase">Wallpaper</div>
                 <button onClick={() => window.dispatchEvent(new Event('next-wallpaper'))} className="w-full text-left px-4 py-1 hover:bg-[#0058d0] hover:text-white flex justify-between items-center">

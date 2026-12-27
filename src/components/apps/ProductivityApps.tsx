@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import {
   CalendarDays, Plus, Trash2, Check, Clock, Play, Pause, RotateCcw,
-  Flag, Kanban, SquarePen, Download, StickyNote
+  Flag, Kanban, StickyNote
 } from 'lucide-react';
 
 // 1. CALENDAR & REMINDERS
@@ -375,62 +375,7 @@ export function KanbanApp() {
   );
 }
 
-// 4. MARKDOWN STUDIO
-export function MarkdownStudioApp() {
-  const [md, setMd] = useState(`# Pritam_OS Architecture Notes\n\n## Highlights\n- **Centralized App Registry** with localStorage persistence\n- **Monaco + Piston API** for Java, Python, C, and C++\n- **Hybrid Music Player** with local + online streams\n\n> Code strictly dictates the form.\n\n\`npm run build\` — Ready for production.`);
-
-  useEffect(() => {
-    const saved = localStorage.getItem('pritam_os_markdown_draft');
-    if (saved) setMd(saved);
-  }, []);
-
-  const updateMd = (val: string) => {
-    setMd(val);
-    localStorage.setItem('pritam_os_markdown_draft', val);
-  };
-
-  const downloadMd = () => {
-    const blob = new Blob([md], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'notes.md';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const renderLines = (src: string) =>
-    src.split('\n').map((line, i) => {
-      if (line.startsWith('### ')) return <h3 key={i} className="text-sm font-bold mt-3 mb-1">{line.slice(4)}</h3>;
-      if (line.startsWith('## ')) return <h2 key={i} className="text-base font-bold mt-4 mb-1.5 text-sky-400">{line.slice(3)}</h2>;
-      if (line.startsWith('# ')) return <h1 key={i} className="text-xl font-extrabold mb-2 pb-1 border-b border-os-border">{line.slice(2)}</h1>;
-      if (line.startsWith('> ')) return <blockquote key={i} className="border-l-2 border-sky-400 pl-3 italic text-os-muted my-2">{line.slice(2)}</blockquote>;
-      if (line.startsWith('- ')) return <li key={i} className="ml-4 list-disc text-xs leading-relaxed">{line.slice(2)}</li>;
-      return <p key={i} className="text-xs leading-relaxed my-1">{line || '\u00A0'}</p>;
-    });
-
-  return (
-    <div className="w-full h-full flex flex-col bg-os-window text-os-text overflow-hidden">
-      <div className="h-10 px-4 border-b border-os-border flex items-center justify-between bg-os-panel shrink-0">
-        <div className="flex items-center gap-2 text-xs font-bold">
-          <SquarePen size={15} className="text-sky-400" /> Markdown Studio
-        </div>
-        <div className="flex items-center gap-3 text-[11px] text-os-muted">
-          <span>{md.trim().split(/\s+/).filter(Boolean).length} words</span>
-          <button onClick={downloadMd} className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold flex items-center gap-1">
-            <Download size={12} /> Export .md
-          </button>
-        </div>
-      </div>
-      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 min-h-0">
-        <textarea value={md} onChange={(e) => updateMd(e.target.value)} className="w-full h-full bg-os-panel/50 p-4 font-mono text-xs outline-none resize-none border-b md:border-b-0 md:border-r border-os-border mac-scrollbar" />
-        <div className="w-full h-full p-5 overflow-y-auto mac-scrollbar">{renderLines(md)}</div>
-      </div>
-    </div>
-  );
-}
-
-// 5. STICKIES BOARD
+// 4. STICKIES BOARD
 interface StickyItem { id: string; text: string; color: string; }
 const STICKY_COLORS = [
   'bg-amber-300/95 text-zinc-900',

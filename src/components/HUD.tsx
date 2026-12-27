@@ -31,10 +31,12 @@ import ScreenshotOverlay from './ScreenshotOverlay';
 
 import ChessGame from './games/ChessGame';
 import Game2048 from './games/Game2048';
-import CodeTypingGame from './games/CodeTypingGame';
+import TypingTrainerGame from './games/TypingTrainerGame';
+import GameHub from './games/GameHub';
 import TypingSpeedCheckApp from './apps/TypingSpeedCheckApp';
-import { CalendarApp, ClockPomodoroApp, KanbanApp, MarkdownStudioApp, StickiesApp } from './apps/ProductivityApps';
-import { JsonStudioApp, RegexLabApp, DiffCheckerApp, ApiClientApp } from './apps/DeveloperApps';
+import SnapshotsGalleryApp from './apps/SnapshotsGalleryApp';
+import { CalendarApp, ClockPomodoroApp, KanbanApp, StickiesApp } from './apps/ProductivityApps';
+import { RegexLabApp, DiffCheckerApp, ApiClientApp } from './apps/DeveloperApps';
 import { ColorStudioApp, ConverterApp, SecurityToolsApp, QrStudioApp, DiskUtilityApp } from './apps/UtilityApps';
 
 interface OsNotification {
@@ -725,14 +727,14 @@ export default function HUD() {
       case 'minesweeper': return <CyberSweeper />;
       case 'chess': return <ChessGame />;
       case 'game2048': return <Game2048 isActiveWindow={activeApp === 'game2048' && !minimizedApps.includes('game2048')} />;
-      case 'code-typing': return <CodeTypingGame />;
+      case 'typing-trainer': return <TypingTrainerGame />;
+      case 'gamehub': return <GameHub />;
       case 'typing-check': return <TypingSpeedCheckApp />;
+      case 'gallery': return <SnapshotsGalleryApp />;
       case 'calendar': return <CalendarApp />;
       case 'clock': return <ClockPomodoroApp />;
-      case 'json-tool': return <JsonStudioApp />;
       case 'regex-tester': return <RegexLabApp />;
       case 'color-studio': return <ColorStudioApp />;
-      case 'markdown-studio': return <MarkdownStudioApp />;
       case 'converter': return <ConverterApp />;
       case 'security-tools': return <SecurityToolsApp />;
       case 'diff-checker': return <DiffCheckerApp />;

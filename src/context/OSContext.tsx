@@ -51,7 +51,11 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(savedInstalled);
         if (Array.isArray(parsed)) {
           const coreIds = APP_REGISTRY.filter((a) => a.isCore).map((a) => a.id);
-          setInstalledAppIds(Array.from(new Set([...coreIds, ...parsed])));
+          const migrated = parsed
+            .map((id: string) => (id === 'code-typing' ? 'typing-trainer' : id))
+            .filter((id: string) => id !== 'json-tool' && id !== 'markdown-studio');
+          const ensuredDefaults = ['typing-trainer', 'gamehub', 'gallery'];
+          setInstalledAppIds(Array.from(new Set([...coreIds, ...ensuredDefaults, ...migrated])));
         }
       } else {
         localStorage.setItem(INSTALLED_APPS_KEY, JSON.stringify(getDefaultInstalledIds()));

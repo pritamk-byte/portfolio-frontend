@@ -70,28 +70,44 @@ function escapeHtml(raw: string) {
   return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function formatInlineMarkdown(raw: string): string {
+  return escapeHtml(raw)
+    .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-os-surface text-amber-300 font-mono text-[12px]">$1</code>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+}
+
 function renderMarkdownLines(content: string) {
   return content.split('\n').map((line, i) => {
     const trimmed = line.trim();
-    if (trimmed.startsWith('# ')) {
-      return <h1 key={i} className="text-xl font-bold mb-3 mt-1 text-os-text">{trimmed.slice(2)}</h1>;
+    if (trimmed.startsWith('### ')) {
+      return <h3 key={i} className="text-sm font-semibold mt-3 mb-1 text-sky-400">{trimmed.slice(4)}</h3>;
     }
     if (trimmed.startsWith('## ')) {
       return <h2 key={i} className="text-base font-semibold mt-4 mb-2 text-amber-400">{trimmed.slice(3)}</h2>;
     }
+    if (trimmed.startsWith('# ')) {
+      return <h1 key={i} className="text-xl font-bold mb-3 mt-1 text-os-text border-b border-os-border pb-1">{trimmed.slice(2)}</h1>;
+    }
+    if (trimmed.startsWith('> ')) {
+      return (
+        <blockquote
+          key={i}
+          className="border-l-2 border-amber-400 pl-3 italic text-os-muted my-2 text-sm"
+          dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(trimmed.slice(2)) }}
+        />
+      );
+    }
     if (trimmed.startsWith('- ')) {
-      const body = escapeHtml(trimmed.slice(2)).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
       return (
         <li
           key={i}
           className="ml-5 list-disc text-sm leading-relaxed text-os-text/90 my-1"
-          dangerouslySetInnerHTML={{ __html: body }}
+          dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(trimmed.slice(2)) }}
         />
       );
     }
     if (trimmed === '') return <div key={i} className="h-2" />;
-    const formatted = escapeHtml(line).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    return <p key={i} className="text-sm leading-relaxed text-os-text/90" dangerouslySetInnerHTML={{ __html: formatted }} />;
+    return <p key={i} className="text-sm leading-relaxed text-os-text/90" dangerouslySetInnerHTML={{ __html: formatInlineMarkdown(line) }} />;
   });
 }
 

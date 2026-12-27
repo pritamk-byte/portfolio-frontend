@@ -1,15 +1,26 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
-import { Camera, Image as ImageIcon, XCircle, X, Download, Trash2 } from 'lucide-react';
+import { Camera, Image as ImageIcon, XCircle, X, Download, Trash2, FolderOpen } from 'lucide-react';
 import { notifyOS } from '@/lib/portfolioData';
+import { saveToMediaVault, getMediaVaultItems, deleteFromMediaVault, type MediaVaultItem } from '@/lib/mediaVault';
 
 export default function LensApp() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>("Camera access denied or unavailable.");
-  const [snapshots, setSnapshots] = useState<string[]>([]);
+  const [snapshots, setSnapshots] = useState<MediaVaultItem[]>([]);
   const [galleryOpen, setGalleryOpen] = useState(false);
+
+  const syncSnapshots = () => {
+    setSnapshots(getMediaVaultItems().filter((i) => i.source === 'lens'));
+  };
+
+  useEffect(() => {
+    syncSnapshots();
+    window.addEventListener('media-vault-updated', syncSnapshots);
+    return () => window.removeEventListener('media-vault-updated', syncSnapshots);
+  }, []);
 
   useEffect(() => {
     let isActive = true;
@@ -77,8 +88,9 @@ export default function LensApp() {
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg');
-        setSnapshots((prev) => [dataUrl, ...prev]);
-        notifyOS('Lens', 'Snapshot captured', 'success');
+        saveToMediaVault('lens', dataUrl);
+        syncSnapshots();
+        notifyOS('Lens', 'Snapshot saved to gallery', 'success');
       }
     }
   };
@@ -128,7 +140,7 @@ export default function LensApp() {
         >
           {snapshots.length > 0 ? (
             <>
-              <img src={snapshots[0]} alt="Recent snap" className="w-full h-full object-cover" />
+              <img src={snapshots[0].dataUrl} alt="Recent snap" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                 <span className="text-[10px] font-bold">{snapshots.length}</span>
               </div>
@@ -146,8 +158,16 @@ export default function LensApp() {
           <div className="w-full h-full bg-white rounded-full"></div>
         </button>
 
-        <div className="w-12 sm:w-16 flex justify-end shrink-0">
-          <Camera size={20} className="text-zinc-500 sm:w-6 sm:h-6" />
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('launch-app', { detail: 'gallery' }))}
+            className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-medium flex items-center gap-1.5"
+            title="Open Snapshots Folder"
+          >
+            <FolderOpen size={14} className="text-sky-400" />
+            <span className="hidden sm:inline">Gallery</span>
+          </button>
         </div>
       </div>
 
@@ -162,15 +182,16 @@ export default function LensApp() {
           </div>
           <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-3 mac-scrollbar">
             {snapshots.map((snap, idx) => (
-              <div key={idx} className="relative group rounded-xl overflow-hidden border border-white/10 bg-zinc-900 aspect-video">
-                <img src={snap} alt={`Snap ${idx + 1}`} className="w-full h-full object-cover" />
+              <div key={snap.id} className="relative group rounded-xl overflow-hidden border border-white/10 bg-zinc-900 aspect-video">
+                <img src={snap.dataUrl} alt={snap.title} className="w-full h-full object-cover" />
                 <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-3 transition-opacity">
-                  <button onClick={() => downloadSnap(snap, idx)} className="p-2 rounded-full bg-white/20 hover:bg-white/30">
+                  <button onClick={() => downloadSnap(snap.dataUrl, idx)} className="p-2 rounded-full bg-white/20 hover:bg-white/30">
                     <Download size={15} />
                   </button>
                   <button
                     onClick={() => {
-                      const next = snapshots.filter((_, i) => i !== idx);
+                      deleteFromMediaVault(snap.id);
+                      const next = snapshots.filter((s) => s.id !== snap.id);
                       setSnapshots(next);
                       if (next.length === 0) setGalleryOpen(false);
                     }}
