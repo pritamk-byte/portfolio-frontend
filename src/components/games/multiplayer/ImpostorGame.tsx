@@ -88,7 +88,7 @@ export default function ImpostorGame({
     const init = async () => {
       const bank = await Promise.race([
         loadImpostorBank(),
-        new Promise<null>((resolve) => setTimeout(() => resolve(bankRef.current), 180)),
+        new Promise<ImpostorBankData | null>((resolve) => setTimeout(() => resolve(bankRef.current), 180)),
       ]);
       if (cancelled) return;
       if (bank) bankRef.current = bank;

@@ -83,7 +83,7 @@ export default function SpyWordsGame({
     const init = async () => {
       const bank = await Promise.race([
         loadCodenamesBank(),
-        new Promise<null>((resolve) => setTimeout(() => resolve(bankRef.current), 180)),
+        new Promise<CodenamesBankData | null>((resolve) => setTimeout(() => resolve(bankRef.current), 180)),
       ]);
       if (cancelled) return;
       if (bank) bankRef.current = bank;
