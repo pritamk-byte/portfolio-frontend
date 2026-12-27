@@ -1,4 +1,13 @@
 'use client';
+import { connectRoomMqtt } from './mqttTransport';
+
+export type SinglePlayerGameId =
+  | 'chess'
+  | 'minesweeper'
+  | 'tetris'
+  | 'snake'
+  | 'game2048'
+  | 'typing-trainer';
 
 export type MultiplayerGameId =
   | 'impostor'
@@ -12,11 +21,14 @@ export type MultiplayerGameId =
   | 'wordle-duel'
   | 'type-racer';
 
+export type GameId = SinglePlayerGameId | MultiplayerGameId;
+
 export interface RoomPlayer {
   id: string;
   name: string;
   isHost: boolean;
   isBot: boolean;
+  ready: boolean;
   color: string;
 }
 
@@ -112,6 +124,7 @@ export async function createRoomRemoteOrLocal(params: {
         name: params.playerName.trim() || 'Player 1',
         isHost: true,
         isBot: false,
+        ready: true,
         color: PLAYER_COLORS[0],
       },
     ],
@@ -144,7 +157,7 @@ export async function createRoomRemoteOrLocal(params: {
       }
     }
   } catch {
-    /* fallback cleanly to local/BroadcastChannel room */
+    /* local + MQTT active inside ActiveRoomView */
   }
 
   return initialRoom;
@@ -161,11 +174,12 @@ export async function joinRoomRemoteOrLocal(params: {
   const name = params.playerName.trim() || 'Player';
   const color = PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)];
 
+  // 1. Check same-device local storage first
   const local = readLocalRoom(cleanCode);
   if (local) {
     const existing = local.players.find((p) => p.id === params.playerId);
     if (!existing && local.players.length < 8) {
-      local.players.push({ id: params.playerId, name, isHost: false, isBot: false, color });
+      local.players.push({ id: params.playerId, name, isHost: false, isBot: false, ready: true, color });
     }
     local.seq += 1;
     local.updatedAt = Date.now();
@@ -173,6 +187,7 @@ export async function joinRoomRemoteOrLocal(params: {
     broadcastRoomMessage(cleanCode, { type: 'room-update', room: local });
   }
 
+  // 2. Try REST API (works when both devices hit same Node instance / Render)
   try {
     const res = await fetch('/api/rooms', {
       method: 'POST',
@@ -194,9 +209,54 @@ export async function joinRoomRemoteOrLocal(params: {
       }
     }
   } catch {
-    /* local fallback handled below */
+    /* fallback below */
   }
 
   if (local) return { room: local };
-  return { room: null, error: `Room "${cleanCode}" not found. Check the code or create a new room.` };
+
+  // 3. Cross-device serverless fallback via MQTT-over-WSS handshake with Host
+  const mqttResolved = await new Promise<RoomSnapshot | null>((resolve) => {
+    let settled = false;
+    const finish = (snap: RoomSnapshot | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      conn.close();
+      resolve(snap);
+    };
+
+    const conn = connectRoomMqtt(
+      cleanCode,
+      (subTopic, payload) => {
+        const msg = payload as { type?: string; room?: RoomSnapshot } | null;
+        if (subTopic === 'sync' && msg?.type === 'room-update' && msg.room?.code === cleanCode) {
+          const r = msg.room;
+          if (!r.players.some((p) => p.id === params.playerId) && r.players.length < 8) {
+            r.players = [...r.players, { id: params.playerId, name, isHost: false, isBot: false, ready: true, color }];
+          }
+          finish(r);
+        }
+      },
+      (isConnected) => {
+        if (isConnected) {
+          conn.publish('ctrl', {
+            type: 'join-request',
+            player: { id: params.playerId, name, isHost: false, isBot: false, ready: true, color },
+          });
+        }
+      }
+    );
+
+    const timer = setTimeout(() => finish(null), 2600);
+  });
+
+  if (mqttResolved) {
+    writeLocalRoom(mqttResolved);
+    return { room: mqttResolved };
+  }
+
+  return {
+    room: null,
+    error: `Room "${cleanCode}" not found. Ask the Host to keep their lobby open and check the 6-character code.`,
+  };
 }

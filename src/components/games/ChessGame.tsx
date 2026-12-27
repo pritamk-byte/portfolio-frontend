@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw, Trophy, Cpu, Users, Crown, ArrowUpDown, Undo2 } from 'lucide-react';
 import HowToPlayModal, { HowToPlayButton } from './HowToPlayModal';
+import { playSfx } from '@/lib/soundEffects';
+import { recordChessStat } from '@/lib/gameStats';
 
 type PieceColor = 'w' | 'b';
 type PieceType = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
@@ -552,16 +554,30 @@ export default function ChessGame() {
         if (inCheck) {
           const winner = currentTurn === 'w' ? 'White' : 'Black';
           setStatus(`Checkmate! ${winner} wins.`);
-          if (mode === 'ai') recordResult(currentTurn === 'w' ? 'win' : 'loss');
+          playSfx(currentTurn === 'w' ? 'win' : 'lose');
+          if (mode === 'ai') {
+            const res = currentTurn === 'w' ? 'win' : 'loss';
+            recordResult(res);
+            recordChessStat(res);
+          }
         } else {
           setStatus('Stalemate — Draw.');
-          if (mode === 'ai') recordResult('draw');
+          playSfx('move');
+          if (mode === 'ai') {
+            recordResult('draw');
+            recordChessStat('draw');
+          }
         }
       } else if (isInsufficientMaterial(nextBoard)) {
         setGameEnded(true);
         setStatus('Draw — Insufficient material.');
-        if (mode === 'ai') recordResult('draw');
+        playSfx('move');
+        if (mode === 'ai') {
+          recordResult('draw');
+          recordChessStat('draw');
+        }
       } else {
+        playSfx(captured ? 'hit' : 'move');
         setStatus(`${nextTurn === 'w' ? 'White' : 'Black'} to move${inCheck ? ' (Check!)' : ''}`);
       }
     },

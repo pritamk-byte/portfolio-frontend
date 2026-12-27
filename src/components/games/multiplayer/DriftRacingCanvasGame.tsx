@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RotateCcw, Gauge, Flag, Trophy, ArrowLeft as SteerL, ArrowRight as SteerR } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordDriftRacingStat } from '@/lib/gameStats';
 
 const W = 880;
 const H = 560;
@@ -96,11 +98,19 @@ export default function DriftRacingCanvasGame({
     skids: SkidMark[];
     winnerName: string | null;
     finishCounter: number;
+    startedAt: number;
+    lapStartAt: Record<string, number>;
+    bestLapMs: number | null;
+    botStuck: Record<string, number>;
   }>({
     racers: createInitialRacers(room.players),
     skids: [],
     winnerName: null,
     finishCounter: 0,
+    startedAt: performance.now(),
+    lapStartAt: {},
+    bestLapMs: null,
+    botStuck: {},
   });
 
   const remoteInterpRef = useRef<Record<string, { x: number; y: number; angle: number }>>({});
@@ -120,20 +130,32 @@ export default function DriftRacingCanvasGame({
       skids: [],
       winnerName: null,
       finishCounter: 0,
+      startedAt: performance.now(),
+      lapStartAt: {},
+      bestLapMs: null,
+      botStuck: {},
     };
     simRef.current = fresh;
     if (isHost) {
-      updateRoom((prev) => ({
-        ...prev,
-        state: { racers: fresh.racers, winnerName: null },
-      }));
+      updateRoom(
+        (prev) => ({
+          ...prev,
+          state: { racers: fresh.racers, winnerName: null },
+        }),
+        true,
+        true
+      );
     }
   };
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      keysRef.current[e.key.toLowerCase()] = true;
-      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      const kl = e.key.toLowerCase();
+      keysRef.current[kl] = true;
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(kl)) {
         e.preventDefault();
       }
     };
@@ -178,14 +200,18 @@ export default function DriftRacingCanvasGame({
           sim.winnerName = rs.winnerName ?? null;
         }
       } else {
-        for (const r of sim.racers) {
-          if (r.finishedRank !== null) continue;
+        const canMove = now > sim.startedAt + 1650;
+        for (let rIdx = 0; rIdx < sim.racers.length; rIdx++) {
+          const r = sim.racers[rIdx];
+          if (r.finishedRank !== null || !canMove) continue;
+          if (!sim.lapStartAt[r.id]) sim.lapStartAt[r.id] = now;
 
           let rGas = false;
           let rBrake = false;
           let rLeft = false;
           let rRight = false;
           let rDrift = false;
+          let paceScale = 1;
 
           if (r.id === playerId) {
             rGas = gas;
@@ -194,15 +220,32 @@ export default function DriftRacingCanvasGame({
             rRight = steerR;
             rDrift = drift;
           } else if (r.isBot) {
+            paceScale = 0.91 + (rIdx % 3) * 0.032;
+            const laneOffset = ((rIdx % 3) - 1) * 16;
             const target = WAYPOINTS[r.nextWp];
-            const desiredAngle = Math.atan2(target[1] - r.y, target[0] - r.x);
+            const tx = target[0] + laneOffset;
+            const ty = target[1] + laneOffset;
+            const desiredAngle = Math.atan2(ty - r.y, tx - r.x);
             let diff = desiredAngle - r.angle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            rGas = true;
-            if (diff > 0.1) rRight = true;
-            else if (diff < -0.1) rLeft = true;
-            rDrift = Math.abs(diff) > 0.85;
+
+            const curSpeed = Math.hypot(r.vx, r.vy);
+            if (curSpeed < 34) {
+              sim.botStuck[r.id] = (sim.botStuck[r.id] || 0) + dt;
+            } else {
+              sim.botStuck[r.id] = 0;
+            }
+            if ((sim.botStuck[r.id] || 0) > 0.45) {
+              rBrake = true;
+              if (diff >= 0) rLeft = true;
+              else rRight = true;
+            } else {
+              rGas = true;
+              if (diff > 0.08) rRight = true;
+              else if (diff < -0.08) rLeft = true;
+              rDrift = Math.abs(diff) > 0.8;
+            }
           } else {
             const inp = roomRef.current.inputs?.[r.id]?.data as
               | { gas?: boolean; brake?: boolean; steerL?: boolean; steerR?: boolean; drift?: boolean }
@@ -217,8 +260,8 @@ export default function DriftRacingCanvasGame({
           }
 
           const speed = Math.hypot(r.vx, r.vy);
-          const steerRate = rDrift ? 3.55 : 2.75;
-          const steerFactor = Math.min(1, speed / 75);
+          const steerRate = rDrift ? 3.65 : 2.9;
+          const steerFactor = Math.min(1, Math.max(0.28, speed / 55));
           if (rLeft) r.angle -= steerRate * steerFactor * dt;
           if (rRight) r.angle += steerRate * steerFactor * dt;
 
@@ -228,25 +271,25 @@ export default function DriftRacingCanvasGame({
           const rightY = forwardX;
 
           const boostActive = now < r.boostUntil;
-          const accel = boostActive ? 610 : 390;
+          const accel = (boostActive ? 670 : 470) * paceScale;
           if (rGas) {
             r.vx += forwardX * accel * dt;
             r.vy += forwardY * accel * dt;
           }
           if (rBrake) {
-            r.vx -= forwardX * 260 * dt;
-            r.vy -= forwardY * 260 * dt;
+            r.vx -= forwardX * 300 * dt;
+            r.vy -= forwardY * 300 * dt;
           }
 
-          // Drift lateral grip split
           const forwardSpeed = r.vx * forwardX + r.vy * forwardY;
           const lateralSpeed = r.vx * rightX + r.vy * rightY;
-          const lateralGrip = rDrift ? 0.94 : 0.78;
+          const lateralGrip = rDrift ? 0.91 : 0.78;
           const newLat = lateralSpeed * Math.pow(lateralGrip, dt * 60);
 
           const onRoad = isOnTrack(r.x, r.y);
-          const roadFriction = onRoad ? 0.986 : 0.945; // Off-track slows down noticeably
-          const clampedForward = Math.max(-140, Math.min(boostActive ? 410 : 295, forwardSpeed * Math.pow(roadFriction, dt * 60)));
+          const roadFriction = onRoad ? 0.986 : 0.925;
+          const topSpeed = (boostActive ? 445 : 310) * paceScale;
+          const clampedForward = Math.max(-150, Math.min(topSpeed, forwardSpeed * Math.pow(roadFriction, dt * 60)));
 
           r.vx = forwardX * clampedForward + rightX * newLat;
           r.vy = forwardY * clampedForward + rightY * newLat;
@@ -286,6 +329,7 @@ export default function DriftRacingCanvasGame({
           // Boost pads
           for (const pad of BOOST_PADS) {
             if (r.x >= pad.x && r.x <= pad.x + pad.w && r.y >= pad.y && r.y <= pad.y + pad.h) {
+              if (r.id === playerId && now >= r.boostUntil) playSfx('boost');
               r.boostUntil = now + 950;
             }
           }
@@ -296,12 +340,23 @@ export default function DriftRacingCanvasGame({
             const passedFinish = r.nextWp === 0;
             r.nextWp = (r.nextWp + 1) % WAYPOINTS.length;
             if (passedFinish) {
+              const lapElapsed = Math.round(now - (sim.lapStartAt[r.id] || sim.startedAt + 1650));
+              sim.lapStartAt[r.id] = now;
+              if (r.id === playerId && lapElapsed > 1200) {
+                sim.bestLapMs = sim.bestLapMs === null ? lapElapsed : Math.min(sim.bestLapMs, lapElapsed);
+              }
               if (r.lap >= TOTAL_LAPS) {
                 sim.finishCounter += 1;
                 r.finishedRank = sim.finishCounter;
-                if (!sim.winnerName) sim.winnerName = r.name;
+                if (!sim.winnerName) {
+                  sim.winnerName = r.name;
+                  const iWon = r.id === playerId;
+                  playSfx(iWon ? 'win' : 'lose');
+                  recordDriftRacingStat(iWon, sim.bestLapMs);
+                }
               } else {
                 r.lap += 1;
+                if (r.id === playerId) playSfx('lineClear');
               }
             }
           }
@@ -310,14 +365,14 @@ export default function DriftRacingCanvasGame({
           r.progressScore = r.lap * 10000 + (WAYPOINTS.length - wpRemaining) * 1000 - distNext;
         }
 
-        if (now - lastNetPush > 85) {
+        if (now - lastNetPush > 95) {
           lastNetPush = now;
           updateRoom(
             (prev) => ({
               ...prev,
               state: { racers: sim.racers, winnerName: sim.winnerName },
             }),
-            false
+            true
           );
         }
       }
@@ -327,10 +382,19 @@ export default function DriftRacingCanvasGame({
         .map((s) => ({ ...s, alpha: s.alpha - dt * 0.08 }))
         .filter((s) => s.alpha > 0.02);
 
-      // Draw Track & Cars
+      // Draw Track & Cars (HiDPI)
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const tw = Math.round(W * dpr);
+        const th = Math.round(H * dpr);
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
         // Grass outer background
         ctx.fillStyle = '#0d261a';
         ctx.fillRect(0, 0, W, H);
@@ -417,6 +481,20 @@ export default function DriftRacingCanvasGame({
           ctx.textAlign = 'center';
           ctx.fillText(r.name, rx, ry - 16);
         }
+
+        const raceStartElapsed = now - sim.startedAt;
+        if (raceStartElapsed < 1900 && !sim.winnerName) {
+          const label = raceStartElapsed < 550 ? '3' : raceStartElapsed < 1100 ? '2' : raceStartElapsed < 1650 ? '1' : 'GO!';
+          ctx.save();
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.fillRect(0, 0, W, H);
+          ctx.font = '900 48px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = label === 'GO!' ? '#34d399' : '#fbbf24';
+          ctx.fillText(label, W / 2, H / 2);
+          ctx.restore();
+        }
       }
 
       if (now - lastHud > 90) {
@@ -467,44 +545,56 @@ export default function DriftRacingCanvasGame({
         </div>
       </div>
 
-      <div className="relative flex-1 flex items-center justify-center p-2 min-h-0 overflow-hidden">
+      <div className="relative flex-1 w-full flex items-center justify-center p-2 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
           width={W}
           height={H}
-          className="max-w-full max-h-full aspect-[880/560] rounded-xl border border-white/15 shadow-2xl"
+          className="w-auto h-auto max-w-full max-h-full object-contain aspect-[880/560] rounded-xl border border-white/15 shadow-2xl"
         />
 
         {/* Mobile Touch Controls */}
-        <div className="md:hidden absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+        <div className="md:hidden absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none select-none touch-none">
           <div className="pointer-events-auto flex gap-2">
             <button
-              onTouchStart={() => { touchRef.current.left = true; }}
-              onTouchEnd={() => { touchRef.current.left = false; }}
-              className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center touch-none"
+              type="button"
+              onPointerDown={(e) => { e.preventDefault(); touchRef.current.left = true; }}
+              onPointerUp={() => { touchRef.current.left = false; }}
+              onPointerCancel={() => { touchRef.current.left = false; }}
+              onPointerLeave={() => { touchRef.current.left = false; }}
+              className="w-12 h-12 rounded-xl bg-white/15 active:bg-white/30 border border-white/25 flex items-center justify-center touch-none select-none"
             >
               <SteerL size={18} />
             </button>
             <button
-              onTouchStart={() => { touchRef.current.right = true; }}
-              onTouchEnd={() => { touchRef.current.right = false; }}
-              className="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center touch-none"
+              type="button"
+              onPointerDown={(e) => { e.preventDefault(); touchRef.current.right = true; }}
+              onPointerUp={() => { touchRef.current.right = false; }}
+              onPointerCancel={() => { touchRef.current.right = false; }}
+              onPointerLeave={() => { touchRef.current.right = false; }}
+              className="w-12 h-12 rounded-xl bg-white/15 active:bg-white/30 border border-white/25 flex items-center justify-center touch-none select-none"
             >
               <SteerR size={18} />
             </button>
           </div>
           <div className="pointer-events-auto flex gap-2">
             <button
-              onTouchStart={() => { touchRef.current.drift = true; }}
-              onTouchEnd={() => { touchRef.current.drift = false; }}
-              className="px-3.5 h-12 rounded-xl bg-amber-500/80 text-white text-xs font-bold touch-none"
+              type="button"
+              onPointerDown={(e) => { e.preventDefault(); touchRef.current.drift = true; }}
+              onPointerUp={() => { touchRef.current.drift = false; }}
+              onPointerCancel={() => { touchRef.current.drift = false; }}
+              onPointerLeave={() => { touchRef.current.drift = false; }}
+              className="px-3.5 h-12 rounded-xl bg-amber-500/80 active:bg-amber-400 text-white text-xs font-bold touch-none select-none"
             >
               DRIFT
             </button>
             <button
-              onTouchStart={() => { touchRef.current.gas = true; }}
-              onTouchEnd={() => { touchRef.current.gas = false; }}
-              className="px-4 h-12 rounded-xl bg-emerald-600/85 text-white text-xs font-bold touch-none"
+              type="button"
+              onPointerDown={(e) => { e.preventDefault(); touchRef.current.gas = true; }}
+              onPointerUp={() => { touchRef.current.gas = false; }}
+              onPointerCancel={() => { touchRef.current.gas = false; }}
+              onPointerLeave={() => { touchRef.current.gas = false; }}
+              className="px-4 h-12 rounded-xl bg-emerald-600/85 active:bg-emerald-500 text-white text-xs font-bold touch-none select-none"
             >
               GAS
             </button>
@@ -515,12 +605,17 @@ export default function DriftRacingCanvasGame({
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
             <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Checkered Flag</div>
             <div className="text-2xl font-extrabold text-white">{hud.winnerName} Wins the Race!</div>
-            <button
-              onClick={resetRace}
-              className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <RotateCcw size={14} /> Race Again
-            </button>
+            {isHost ? (
+              <button
+                type="button"
+                onClick={resetRace}
+                className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <RotateCcw size={14} /> Race Again
+              </button>
+            ) : (
+              <span className="text-xs text-zinc-400">Waiting for host to start rematch...</span>
+            )}
           </div>
         )}
       </div>

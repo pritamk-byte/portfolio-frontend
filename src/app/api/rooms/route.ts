@@ -5,6 +5,7 @@ interface StoredRoomPlayer {
   name: string;
   isHost: boolean;
   isBot: boolean;
+  ready: boolean;
   color: string;
   lastSeen: number;
 }
@@ -15,16 +16,21 @@ interface StoredRoom {
   phase: 'lobby' | 'playing';
   hostId: string;
   players: StoredRoomPlayer[];
-  state: unknown;
+  state: Record<string, unknown> | null;
   inputs: Record<string, { data: unknown; ts: number }>;
   seq: number;
   updatedAt: number;
 }
 
 const ROOM_TTL_MS = 30 * 60 * 1000;
-const MAX_ROOMS = 250;
+const MAX_ROOMS = 300;
 const CODE_RE = /^[A-Z0-9]{4,8}$/;
-const rooms = new Map<string, StoredRoom>();
+
+const globalStore = globalThis as unknown as {
+  __pritamOsRooms?: Map<string, StoredRoom>;
+};
+const rooms: Map<string, StoredRoom> =
+  globalStore.__pritamOsRooms || (globalStore.__pritamOsRooms = new Map<string, StoredRoom>());
 
 function sanitizeText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
@@ -62,7 +68,7 @@ export async function POST(request: Request) {
 
     const action = sanitizeText(body.action, 24);
     const code = sanitizeText(body.code, 8).toUpperCase();
-    const playerId = sanitizeText(body.playerId, 40);
+    const playerId = sanitizeText(body.playerId, 48);
 
     if (!CODE_RE.test(code) || !playerId) {
       return NextResponse.json({ error: 'Missing or invalid room parameters' }, { status: 400 });
@@ -76,7 +82,7 @@ export async function POST(request: Request) {
         if (oldest) rooms.delete(oldest);
       }
       const name = sanitizeText(body.playerName, 24) || 'Host';
-      const gameId = sanitizeText(body.gameId, 32) || 'impostor';
+      const gameId = sanitizeText(body.gameId, 32) || 'battleground';
       const color = sanitizeText(body.color, 16) || '#38bdf8';
 
       const room: StoredRoom = {
@@ -84,7 +90,7 @@ export async function POST(request: Request) {
         gameId,
         phase: 'lobby',
         hostId: playerId,
-        players: [{ id: playerId, name, isHost: true, isBot: false, color, lastSeen: now }],
+        players: [{ id: playerId, name, isHost: true, isBot: false, ready: true, color, lastSeen: now }],
         state: null,
         inputs: {},
         seq: 1,
@@ -107,10 +113,21 @@ export async function POST(request: Request) {
         existing.name = name;
         existing.lastSeen = now;
       } else if (room.players.length < 8) {
-        room.players.push({ id: playerId, name, isHost: false, isBot: false, color, lastSeen: now });
+        room.players.push({ id: playerId, name, isHost: false, isBot: false, ready: true, color, lastSeen: now });
       }
       room.seq += 1;
       room.updatedAt = now;
+      return NextResponse.json({ room });
+    }
+
+    if (action === 'toggle-ready') {
+      const target = room.players.find((p) => p.id === playerId);
+      if (target) {
+        target.ready = typeof body.ready === 'boolean' ? body.ready : !target.ready;
+        target.lastSeen = now;
+        room.seq += 1;
+        room.updatedAt = now;
+      }
       return NextResponse.json({ room });
     }
 
@@ -136,10 +153,11 @@ export async function POST(request: Request) {
       if (body.phase === 'lobby' || body.phase === 'playing') room.phase = body.phase;
       if (Array.isArray(body.players)) {
         room.players = body.players.slice(0, 8).map((p: StoredRoomPlayer) => ({
-          id: sanitizeText(p.id, 40),
+          id: sanitizeText(p.id, 48),
           name: sanitizeText(p.name, 24) || 'Player',
           isHost: Boolean(p.isHost),
           isBot: Boolean(p.isBot),
+          ready: p.ready !== false,
           color: sanitizeText(p.color, 16) || '#38bdf8',
           lastSeen: now,
         }));
@@ -151,7 +169,8 @@ export async function POST(request: Request) {
     }
 
     if (action === 'push-state') {
-      if (JSON.stringify(body.state || {}).length > 65000) {
+      const serialized = JSON.stringify(body.state || {});
+      if (serialized.length > 65000) {
         return NextResponse.json({ error: 'State payload too large' }, { status: 413 });
       }
       room.state = body.state;
@@ -162,7 +181,6 @@ export async function POST(request: Request) {
 
     if (action === 'push-input') {
       room.inputs[playerId] = { data: body.input, ts: now };
-      room.seq += 1;
       room.updatedAt = now;
       return NextResponse.json({ ok: true, seq: room.seq });
     }

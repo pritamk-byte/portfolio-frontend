@@ -1,4 +1,5 @@
 'use client';
+import { useEffect } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 
 export interface HowToPlaySection {
@@ -48,6 +49,19 @@ export default function HowToPlayModal({
   sections: HowToPlaySection[];
   tip?: string;
 }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (

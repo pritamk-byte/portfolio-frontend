@@ -7,6 +7,8 @@ import {
   type TypingLesson,
 } from '@/lib/typingEngine';
 import HowToPlayModal, { HowToPlayButton } from './HowToPlayModal';
+import { playSfx } from '@/lib/soundEffects';
+import { recordTypingStat } from '@/lib/gameStats';
 
 const BEST_WPM_KEY = 'pritam_os_typing_studio_best';
 const LESSON_PROGRESS_KEY = 'pritam_os_typing_lessons_done';
@@ -102,6 +104,8 @@ export default function TypingTrainerGame() {
 
   useEffect(() => {
     if (!endedAt) return;
+    playSfx('win');
+    recordTypingStat(metrics.wpm, metrics.accuracy);
     if (metrics.wpm > bestWpm && metrics.accuracy >= 80) {
       setBestWpm(metrics.wpm);
       localStorage.setItem(BEST_WPM_KEY, String(metrics.wpm));
@@ -133,6 +137,10 @@ export default function TypingTrainerGame() {
       setNow(t);
     }
     const capped = val.slice(0, target.length);
+    if (capped.length > typed.length) {
+      const idx = capped.length - 1;
+      playSfx(capped[idx] === target[idx] ? 'tick' : 'error');
+    }
     setTyped(capped);
     if (capped.length >= target.length) {
       setEndedAt(Date.now());

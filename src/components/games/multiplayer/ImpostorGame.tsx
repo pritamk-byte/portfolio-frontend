@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { Eye, EyeOff, Send, Vote, RotateCcw, ShieldAlert, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordGamePlayed } from '@/lib/gameStats';
 
 interface WordPair {
   citizen: string;
@@ -105,7 +107,7 @@ export default function ImpostorGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }));
+      updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }), true, true);
     }
   }, [isHost, room.state, updateRoom]);
 
@@ -120,31 +122,35 @@ export default function ImpostorGame({
       if (!currentPlayer) return;
       if (currentPlayer.isBot) {
         const timer = setTimeout(() => {
-          updateRoom((prev) => {
-            const st = prev.state;
-            if (!st || st.phase !== 'hints') return prev;
-            const p = prev.players[st.turnIdx];
-            if (!p || !p.isBot) return prev;
-            const isImp = p.id === st.impostorId;
-            const pool = isImp ? st.pair.hints.impostor : st.pair.hints.citizen;
-            const used = new Set(st.clues.map((c) => c.word.toLowerCase()));
-            const pick = pool.find((w) => !used.has(w.toLowerCase())) || pool[Math.floor(Math.random() * pool.length)];
-            const nextClues = [...st.clues, { playerId: p.id, name: p.name, word: pick }];
-            const nextTurn = st.turnIdx + 1;
-            const finishedHints = nextTurn >= prev.players.length;
-            return {
-              ...prev,
-              state: {
-                ...st,
-                clues: nextClues,
-                turnIdx: nextTurn,
-                phase: finishedHints ? 'vote' : 'hints',
-                chat: finishedHints
-                  ? [...st.chat, { name: 'System', text: 'All 1-word hints are in! Discuss & vote for the Impostor.' }]
-                  : st.chat,
-              },
-            };
-          });
+          updateRoom(
+            (prev) => {
+              const st = prev.state;
+              if (!st || st.phase !== 'hints') return prev;
+              const p = prev.players[st.turnIdx];
+              if (!p || !p.isBot) return prev;
+              const isImp = p.id === st.impostorId;
+              const pool = isImp ? st.pair.hints.impostor : st.pair.hints.citizen;
+              const used = new Set(st.clues.map((c) => c.word.toLowerCase()));
+              const pick = pool.find((w) => !used.has(w.toLowerCase())) || pool[Math.floor(Math.random() * pool.length)];
+              const nextClues = [...st.clues, { playerId: p.id, name: p.name, word: pick }];
+              const nextTurn = st.turnIdx + 1;
+              const finishedHints = nextTurn >= prev.players.length;
+              return {
+                ...prev,
+                state: {
+                  ...st,
+                  clues: nextClues,
+                  turnIdx: nextTurn,
+                  phase: finishedHints ? 'vote' : 'hints',
+                  chat: finishedHints
+                    ? [...st.chat, { name: 'System', text: 'All 1-word hints are in! Discuss & vote for the Impostor.' }]
+                    : st.chat,
+                },
+              };
+            },
+            true,
+            true
+          );
         }, 700);
         return () => clearTimeout(timer);
       }
@@ -155,31 +161,35 @@ export default function ImpostorGame({
       if (pendingBots.length > 0) {
         const bot = pendingBots[0];
         const timer = setTimeout(() => {
-          updateRoom((prev) => {
-            const st = prev.state;
-            if (!st || st.phase !== 'vote' || st.votes[bot.id]) return prev;
-            const candidates = prev.players.filter((p) => p.id !== bot.id);
-            const target = candidates[Math.floor(Math.random() * candidates.length)]?.id || prev.players[0].id;
-            const nextVotes = { ...st.votes, [bot.id]: target };
-            const allVoted = prev.players.every((p) => Boolean(nextVotes[p.id]));
-            let eliminatedId = st.eliminatedId;
-            if (allVoted) {
-              const counts: Record<string, number> = {};
-              Object.values(nextVotes).forEach((v) => {
-                counts[v] = (counts[v] || 0) + 1;
-              });
-              eliminatedId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-            }
-            return {
-              ...prev,
-              state: {
-                ...st,
-                votes: nextVotes,
-                eliminatedId,
-                phase: allVoted ? 'reveal' : 'vote',
-              },
-            };
-          });
+          updateRoom(
+            (prev) => {
+              const st = prev.state;
+              if (!st || st.phase !== 'vote' || st.votes[bot.id]) return prev;
+              const candidates = prev.players.filter((p) => p.id !== bot.id);
+              const target = candidates[Math.floor(Math.random() * candidates.length)]?.id || prev.players[0].id;
+              const nextVotes = { ...st.votes, [bot.id]: target };
+              const allVoted = prev.players.every((p) => Boolean(nextVotes[p.id]));
+              let eliminatedId = st.eliminatedId;
+              if (allVoted) {
+                const counts: Record<string, number> = {};
+                Object.values(nextVotes).forEach((v) => {
+                  counts[v] = (counts[v] || 0) + 1;
+                });
+                eliminatedId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+              }
+              return {
+                ...prev,
+                state: {
+                  ...st,
+                  votes: nextVotes,
+                  eliminatedId,
+                  phase: allVoted ? 'reveal' : 'vote',
+                },
+              };
+            },
+            true,
+            true
+          );
         }, 650);
         return () => clearTimeout(timer);
       }
@@ -207,52 +217,63 @@ export default function ImpostorGame({
     e.preventDefault();
     const oneWord = hintInput.trim().split(/\s+/)[0] || '';
     if (!oneWord || !isMyHintTurn) return;
+    playSfx('move');
     setHintInput('');
-    updateRoom((prev) => {
-      const st = prev.state;
-      if (!st || st.phase !== 'hints') return prev;
-      const p = prev.players.find((pl) => pl.id === playerId);
-      const nextClues = [...st.clues, { playerId, name: p?.name || 'You', word: oneWord }];
-      const nextTurn = st.turnIdx + 1;
-      const done = nextTurn >= prev.players.length;
-      return {
-        ...prev,
-        state: {
-          ...st,
-          clues: nextClues,
-          turnIdx: nextTurn,
-          phase: done ? 'vote' : 'hints',
-          chat: done ? [...st.chat, { name: 'System', text: 'All hints submitted! Cast your vote.' }] : st.chat,
-        },
-      };
-    });
+    updateRoom(
+      (prev) => {
+        const st = prev.state;
+        if (!st || st.phase !== 'hints') return prev;
+        const p = prev.players.find((pl) => pl.id === playerId);
+        const nextClues = [...st.clues, { playerId, name: p?.name || 'You', word: oneWord }];
+        const nextTurn = st.turnIdx + 1;
+        const done = nextTurn >= prev.players.length;
+        return {
+          ...prev,
+          state: {
+            ...st,
+            clues: nextClues,
+            turnIdx: nextTurn,
+            phase: done ? 'vote' : 'hints',
+            chat: done ? [...st.chat, { name: 'System', text: 'All hints submitted! Cast your vote.' }] : st.chat,
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   const castVote = (targetId: string) => {
     if (state.phase !== 'vote' || myVote) return;
-    updateRoom((prev) => {
-      const st = prev.state;
-      if (!st || st.phase !== 'vote') return prev;
-      const nextVotes = { ...st.votes, [playerId]: targetId };
-      const allVoted = prev.players.every((p) => Boolean(nextVotes[p.id]));
-      let eliminatedId = st.eliminatedId;
-      if (allVoted) {
-        const counts: Record<string, number> = {};
-        Object.values(nextVotes).forEach((v) => {
-          counts[v] = (counts[v] || 0) + 1;
-        });
-        eliminatedId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-      }
-      return {
-        ...prev,
-        state: {
-          ...st,
-          votes: nextVotes,
-          eliminatedId,
-          phase: allVoted ? 'reveal' : 'vote',
-        },
-      };
-    });
+    playSfx('click');
+    updateRoom(
+      (prev) => {
+        const st = prev.state;
+        if (!st || st.phase !== 'vote') return prev;
+        const nextVotes = { ...st.votes, [playerId]: targetId };
+        const allVoted = prev.players.every((p) => Boolean(nextVotes[p.id]));
+        let eliminatedId = st.eliminatedId;
+        if (allVoted) {
+          const counts: Record<string, number> = {};
+          Object.values(nextVotes).forEach((v) => {
+            counts[v] = (counts[v] || 0) + 1;
+          });
+          eliminatedId = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+          recordGamePlayed();
+        }
+        return {
+          ...prev,
+          state: {
+            ...st,
+            votes: nextVotes,
+            eliminatedId,
+            phase: allVoted ? 'reveal' : 'vote',
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   const sendChat = (e: React.FormEvent) => {
@@ -261,16 +282,20 @@ export default function ImpostorGame({
     if (!msg) return;
     setChatInput('');
     const me = room.players.find((p) => p.id === playerId);
-    updateRoom((prev) => {
-      if (!prev.state) return prev;
-      return {
-        ...prev,
-        state: {
-          ...prev.state,
-          chat: [...prev.state.chat.slice(-24), { name: me?.name || 'Player', text: msg }],
-        },
-      };
-    });
+    updateRoom(
+      (prev) => {
+        if (!prev.state) return prev;
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            chat: [...prev.state.chat.slice(-24), { name: me?.name || 'Player', text: msg }],
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   return (
@@ -411,7 +436,7 @@ export default function ImpostorGame({
                 </div>
                 {isHost && (
                   <button
-                    onClick={() => updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }))}
+                    onClick={() => updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }), true, true)}
                     className="px-3.5 py-1.5 rounded-lg bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
                   >
                     <RotateCcw size={13} /> Rematch

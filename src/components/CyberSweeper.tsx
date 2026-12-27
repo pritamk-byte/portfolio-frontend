@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Flag, Bomb, RotateCcw, ShieldAlert, Clock, Trophy } from 'lucide-react';
 import HowToPlayModal, { HowToPlayButton } from './games/HowToPlayModal';
+import { playSfx } from '@/lib/soundEffects';
+import { recordMinesweeperWin, recordGamePlayed } from '@/lib/gameStats';
 
 const MINESWEEPER_HOW_TO = [
   {
@@ -128,6 +130,12 @@ export default function CyberSweeper() {
   }, [difficulty, initBoard]);
 
   useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!minesReady || gameOver || win) return;
     const timer = setInterval(() => setElapsed((t) => t + 1), 1000);
     return () => clearInterval(timer);
@@ -139,9 +147,11 @@ export default function CyberSweeper() {
     if (!newBoard[y][x].isFlagged && flagsLeft > 0) {
       newBoard[y][x].isFlagged = true;
       setFlagsLeft((f) => f - 1);
+      playSfx('tick');
     } else if (newBoard[y][x].isFlagged) {
       newBoard[y][x].isFlagged = false;
       setFlagsLeft((f) => f + 1);
+      playSfx('tick');
     }
     setBoard(newBoard);
   };
@@ -170,6 +180,8 @@ export default function CyberSweeper() {
       );
       setBoard(workingBoard);
       setGameOver(true);
+      playSfx('error');
+      recordGamePlayed();
       return;
     }
 
@@ -196,6 +208,8 @@ export default function CyberSweeper() {
 
     if (unrevealedSafe === 0) {
       setWin(true);
+      playSfx('win');
+      recordMinesweeperWin(difficulty, elapsed);
       const nextWins = wins + 1;
       setWins(nextWins);
       localStorage.setItem(WINS_KEY, nextWins.toString());
@@ -204,6 +218,8 @@ export default function CyberSweeper() {
         localStorage.setItem(`${BEST_TIME_KEY}_${difficulty}`, elapsed.toString());
         localStorage.setItem(BEST_TIME_KEY, elapsed.toString());
       }
+    } else {
+      playSfx('click');
     }
   };
 
@@ -253,8 +269,8 @@ export default function CyberSweeper() {
         ))}
       </div>
 
-      <div className="relative bg-black border border-white/10 rounded-xl p-2 shadow-2xl">
-        <div className="grid gap-[1px] bg-zinc-800 border border-zinc-700" style={{ gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))` }}>
+      <div className="relative bg-black border border-white/10 rounded-xl p-2 shadow-2xl max-w-full overflow-x-auto touch-manipulation">
+        <div className="grid gap-[1px] bg-zinc-800 border border-zinc-700 w-max mx-auto" style={{ gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))` }}>
           {board.map((row, y) =>
             row.map((cell, x) => (
               <div

@@ -4,37 +4,121 @@ import {
   readLocalRoom,
   writeLocalRoom,
   broadcastRoomMessage,
+  type RoomPlayer,
   type RoomSnapshot,
 } from './multiplayerRoom';
+import { connectRoomMqtt, type RoomTransportConnection } from './mqttTransport';
 
 export function useRoomChannel<TState = unknown>(
   initialRoom: RoomSnapshot<TState>,
   playerId: string
 ) {
   const [room, setRoom] = useState<RoomSnapshot<TState>>(initialRoom);
+  const [transportConnected, setTransportConnected] = useState(false);
+
   const roomRef = useRef<RoomSnapshot<TState>>(initialRoom);
   roomRef.current = room;
-  const lastRemotePushRef = useRef(0);
-  const seqRef = useRef(initialRoom.seq || 1);
 
-  const applyIncoming = useCallback((incoming: RoomSnapshot<TState>) => {
-    if (!incoming || incoming.code !== roomRef.current.code) return;
-    setRoom((prev) => {
-      if (incoming.seq <= prev.seq && incoming.updatedAt <= prev.updatedAt) return prev;
-      writeLocalRoom(incoming);
-      return incoming;
-    });
-  }, []);
+  const lastRemoteStatePushRef = useRef(0);
+  const lastRemoteInputPushRef = useRef(0);
+  const mqttRef = useRef<RoomTransportConnection | null>(null);
+
+  const mergeRemoteInputs = useCallback(
+    (incomingInputs: Record<string, { data: unknown; ts: number }> | undefined) => {
+      if (!incomingInputs) return;
+      setRoom((prev) => {
+        let changed = false;
+        const merged = { ...prev.inputs };
+        for (const [pid, entry] of Object.entries(incomingInputs)) {
+          if (pid === playerId) continue;
+          const existingTs = merged[pid]?.ts || 0;
+          if (entry && entry.ts > existingTs) {
+            merged[pid] = entry;
+            changed = true;
+          }
+        }
+        return changed ? { ...prev, inputs: merged } : prev;
+      });
+    },
+    [playerId]
+  );
+
+  const applyIncoming = useCallback(
+    (incoming: RoomSnapshot<TState>) => {
+      if (!incoming || incoming.code !== roomRef.current.code) return;
+      mergeRemoteInputs(incoming.inputs);
+
+      setRoom((prev) => {
+        // Ignore stale snapshots unless timestamp is strictly newer or sequence advanced
+        const isHostSelf = prev.hostId === playerId;
+        const incomingFromHost = incoming.hostId === prev.hostId;
+        const newerByTime = incoming.updatedAt > prev.updatedAt + 20;
+        const newerBySeq = incoming.seq > prev.seq;
+
+        if (!newerBySeq && !newerByTime) return prev;
+
+        // If host is running continuous real-time canvas game, host keeps its own authoritative physics
+        if (isHostSelf && incomingFromHost && prev.phase === 'playing' && !newerByTime) {
+          return prev;
+        }
+
+        const mergedPlayers =
+          incoming.players.length >= prev.players.length || newerBySeq ? incoming.players : prev.players;
+
+        // Concurrent per-player state preservation for Wordle Duel & Type Racer Duel
+        let mergedState = incoming.state;
+        if (incoming.gameId === 'wordle-duel' && prev.state && incoming.state) {
+          const ps = prev.state as { targetWord?: string; attempts?: Record<string, { guesses: string[]; solved: boolean; solvedAt: number | null }>; winnerName?: string | null };
+          const is = incoming.state as typeof ps;
+          if (ps.targetWord === is.targetWord && ps.attempts && is.attempts) {
+            const combined: Record<string, { guesses: string[]; solved: boolean; solvedAt: number | null }> = { ...is.attempts };
+            for (const [pid, pa] of Object.entries(ps.attempts)) {
+              const ia = combined[pid];
+              if (!ia || pa.guesses.length > ia.guesses.length || (pa.solved && !ia.solved)) {
+                combined[pid] = pa;
+              }
+            }
+            mergedState = { ...is, attempts: combined, winnerName: is.winnerName || ps.winnerName || null } as TState;
+          }
+        } else if (incoming.gameId === 'type-racer' && prev.state && incoming.state) {
+          const ps = prev.state as { startedAt?: number; racers?: Record<string, { progressPct: number; wpm: number; accuracy: number; finishedAt: number | null }>; winnerName?: string | null };
+          const is = incoming.state as typeof ps;
+          if (ps.startedAt === is.startedAt && ps.racers && is.racers) {
+            const combined = { ...is.racers };
+            for (const [pid, pr] of Object.entries(ps.racers)) {
+              const ir = combined[pid];
+              if (!ir || pr.progressPct > ir.progressPct || (pr.finishedAt && !ir.finishedAt)) {
+                combined[pid] = pr;
+              }
+            }
+            mergedState = { ...is, racers: combined, winnerName: is.winnerName || ps.winnerName || null } as TState;
+          }
+        }
+
+        const next: RoomSnapshot<TState> = {
+          ...incoming,
+          state: mergedState,
+          players: mergedPlayers,
+          inputs: { ...prev.inputs, ...incoming.inputs },
+        };
+        writeLocalRoom(next);
+        return next;
+      });
+    },
+    [playerId, mergeRemoteInputs]
+  );
 
   useEffect(() => {
     const code = initialRoom.code;
+
+    // 1. Same-browser tab channel
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       channel = new BroadcastChannel(`pritam_os_room_${code}`);
       channel.onmessage = (ev) => {
         if (ev.data?.type === 'room-update' && ev.data?.room) {
           applyIncoming(ev.data.room);
-        } else if (ev.data?.type === 'player-input' && ev.data?.playerId && roomRef.current.hostId === playerId) {
+        } else if (ev.data?.type === 'player-input' && ev.data?.playerId && ev.data.playerId !== playerId) {
           setRoom((prev) => ({
             ...prev,
             inputs: {
@@ -45,6 +129,91 @@ export function useRoomChannel<TState = unknown>(
         }
       };
     }
+
+    // 2. Cross-device WebSocket Pub/Sub (works even on Vercel serverless across phones/PCs)
+    const mqtt = connectRoomMqtt(
+      code,
+      (subTopic, payload) => {
+        const msg = payload as {
+          type?: string;
+          room?: RoomSnapshot<TState>;
+          player?: RoomPlayer;
+          playerId?: string;
+          input?: unknown;
+          ts?: number;
+        } | null;
+        if (!msg) return;
+
+        if (subTopic === 'sync' && msg.type === 'room-update' && msg.room) {
+          if (msg.playerId === playerId) return;
+          applyIncoming(msg.room);
+        } else if (subTopic === 'in' && msg.type === 'player-input' && msg.playerId && msg.playerId !== playerId) {
+          setRoom((prev) => ({
+            ...prev,
+            inputs: {
+              ...prev.inputs,
+              [msg.playerId!]: { data: msg.input, ts: msg.ts || Date.now() },
+            },
+          }));
+        } else if (subTopic === 'ctrl' && msg.type === 'player-leave' && msg.playerId) {
+          const leftId = msg.playerId;
+          setRoom((prev) => {
+            const remaining = prev.players.filter((p) => p.id !== leftId);
+            if (remaining.length === 0) return prev;
+            const newHost =
+              prev.hostId === leftId
+                ? (remaining.find((p) => !p.isBot) || remaining[0]).id
+                : prev.hostId;
+            const nextPlayers = remaining.map((p) => ({ ...p, isHost: p.id === newHost }));
+            const next: RoomSnapshot<TState> = {
+              ...prev,
+              hostId: newHost,
+              players: nextPlayers,
+              seq: prev.seq + 1,
+              updatedAt: Date.now(),
+            };
+            writeLocalRoom(next);
+            return next;
+          });
+        } else if (subTopic === 'ctrl' && msg.type === 'join-request' && msg.player) {
+          // Host welcomes joining remote player and replies immediately with full room snapshot
+          const joining = msg.player;
+          if (roomRef.current.hostId === playerId) {
+            setRoom((prev) => {
+              const exists = prev.players.some((p) => p.id === joining.id);
+              const nextPlayers = exists
+                ? prev.players.map((p) => (p.id === joining.id ? { ...p, ...joining } : p))
+                : prev.players.length < 8
+                ? [...prev.players, joining]
+                : prev.players;
+              const next: RoomSnapshot<TState> = {
+                ...prev,
+                players: nextPlayers,
+                seq: prev.seq + 1,
+                updatedAt: Date.now(),
+              };
+              writeLocalRoom(next);
+              mqttRef.current?.publish('sync', { type: 'room-update', playerId, room: next });
+              broadcastRoomMessage(code, { type: 'room-update', room: next });
+              return next;
+            });
+          }
+        }
+      },
+      (isConnected) => {
+        setTransportConnected(isConnected);
+        if (isConnected) {
+          // Announce presence when reconnecting/joining
+          const self = roomRef.current.players.find((p) => p.id === playerId);
+          if (roomRef.current.hostId === playerId) {
+            mqttRef.current?.publish('sync', { type: 'room-update', playerId, room: roomRef.current });
+          } else if (self) {
+            mqttRef.current?.publish('ctrl', { type: 'join-request', player: self });
+          }
+        }
+      }
+    );
+    mqttRef.current = mqtt;
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === `pritam_os_mp_room_${code}` && e.newValue) {
@@ -57,52 +226,94 @@ export function useRoomChannel<TState = unknown>(
     };
     window.addEventListener('storage', onStorage);
 
-    // Lightweight remote sync poll so cross-device rooms also stay fresh
-    const poll = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/rooms?code=${encodeURIComponent(code)}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.room) applyIncoming(data.room);
+    // 3. Adaptive REST /api/rooms fallback polling (220ms active match, 750ms lobby)
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    const schedulePoll = () => {
+      if (cancelled) return;
+      const delay = roomRef.current.phase === 'playing' ? 220 : 750;
+      pollTimer = setTimeout(async () => {
+        if (cancelled) return;
+        try {
+          const res = await fetch(`/api/rooms?code=${encodeURIComponent(code)}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.room) applyIncoming(data.room);
+          } else if (res.status === 404 && roomRef.current.hostId === playerId) {
+            // Re-seed room on serverless instance if recycled
+            fetch('/api/rooms', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'create',
+                code: roomRef.current.code,
+                gameId: roomRef.current.gameId,
+                playerId,
+                playerName: roomRef.current.players.find((p) => p.id === playerId)?.name || 'Host',
+                color: roomRef.current.players.find((p) => p.id === playerId)?.color || '#38bdf8',
+              }),
+            }).catch(() => {});
+          }
+        } catch {
+          /* ignore offline */
         }
-      } catch {
-        /* local mode */
-      }
-    }, 900);
+        schedulePoll();
+      }, delay);
+    };
+    schedulePoll();
 
     return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+      mqtt.close();
+      mqttRef.current = null;
       channel?.close();
       window.removeEventListener('storage', onStorage);
-      clearInterval(poll);
     };
   }, [initialRoom.code, playerId, applyIncoming]);
 
   const updateRoom = useCallback(
-    (updater: (prev: RoomSnapshot<TState>) => RoomSnapshot<TState>, pushRemote = true) => {
+    (
+      updater: (prev: RoomSnapshot<TState>) => RoomSnapshot<TState>,
+      pushRemote = true,
+      immediate = false
+    ) => {
       setRoom((prev) => {
-        seqRef.current = Math.max(seqRef.current + 1, prev.seq + 1);
-        const next = updater({ ...prev, seq: seqRef.current, updatedAt: Date.now() });
-        writeLocalRoom(next);
-        broadcastRoomMessage(next.code, { type: 'room-update', room: next });
+        const nextBase = updater({
+          ...prev,
+          seq: prev.seq + 1,
+          updatedAt: Date.now(),
+        });
+        if (nextBase === prev) return prev;
+        writeLocalRoom(nextBase);
+        broadcastRoomMessage(nextBase.code, { type: 'room-update', room: nextBase });
 
         const now = Date.now();
-        if (pushRemote && now - lastRemotePushRef.current >= 90) {
-          lastRemotePushRef.current = now;
+        // Continuous 60fps frames set pushRemote=false when MQTT handles live stream, OR throttle REST
+        const throttleWindow = immediate || pushRemote ? 0 : 95;
+        if (immediate || (pushRemote && now - lastRemoteStatePushRef.current >= throttleWindow)) {
+          lastRemoteStatePushRef.current = now;
+          mqttRef.current?.publish('sync', { type: 'room-update', playerId, room: nextBase });
+
           fetch('/api/rooms', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              action: next.hostId === playerId ? 'sync-room' : 'push-state',
-              code: next.code,
+              action: nextBase.hostId === playerId ? 'sync-room' : 'push-state',
+              code: nextBase.code,
               playerId,
-              gameId: next.gameId,
-              phase: next.phase,
-              players: next.players,
-              state: next.state,
+              gameId: nextBase.gameId,
+              phase: nextBase.phase,
+              players: nextBase.players,
+              state: nextBase.state,
             }),
           }).catch(() => {});
+        } else if (now - lastRemoteStatePushRef.current >= 65) {
+          // Even during continuous 60fps loops (pushRemote=false for REST), publish live MQTT frame at ~15Hz
+          lastRemoteStatePushRef.current = now;
+          mqttRef.current?.publish('sync', { type: 'room-update', playerId, room: nextBase });
         }
-        return next;
+        return nextBase;
       });
     },
     [playerId]
@@ -111,22 +322,26 @@ export function useRoomChannel<TState = unknown>(
   const pushInput = useCallback(
     (inputData: unknown) => {
       const code = roomRef.current.code;
+      const now = Date.now();
       broadcastRoomMessage(code, { type: 'player-input', playerId, input: inputData });
+
       setRoom((prev) => ({
         ...prev,
         inputs: {
           ...prev.inputs,
-          [playerId]: { data: inputData, ts: Date.now() },
+          [playerId]: { data: inputData, ts: now },
         },
       }));
+
       const local = readLocalRoom(code);
       if (local) {
-        local.inputs[playerId] = { data: inputData, ts: Date.now() };
+        local.inputs[playerId] = { data: inputData, ts: now };
         writeLocalRoom(local);
       }
-      const now = Date.now();
-      if (now - lastRemotePushRef.current >= 80) {
-        lastRemotePushRef.current = now;
+
+      if (now - lastRemoteInputPushRef.current >= 45) {
+        lastRemoteInputPushRef.current = now;
+        mqttRef.current?.publish('in', { type: 'player-input', playerId, input: inputData, ts: now });
         fetch('/api/rooms', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -142,5 +357,15 @@ export function useRoomChannel<TState = unknown>(
     [playerId]
   );
 
-  return { room, roomRef, updateRoom, pushInput };
+  const leaveRoomRemote = useCallback(() => {
+    const code = roomRef.current.code;
+    mqttRef.current?.publish('ctrl', { type: 'player-leave', playerId });
+    fetch('/api/rooms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'leave', code, playerId }),
+    }).catch(() => {});
+  }, [playerId]);
+
+  return { room, roomRef, updateRoom, pushInput, leaveRoomRemote, transportConnected };
 }

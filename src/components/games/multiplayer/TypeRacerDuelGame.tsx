@@ -4,6 +4,8 @@ import { ArrowLeft, RotateCcw, Keyboard, Trophy } from 'lucide-react';
 import { RACE_PROMPTS, computeTypingMetrics } from '@/lib/typingEngine';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordTypingStat, recordWin } from '@/lib/gameStats';
 
 interface RacerProgress {
   progressPct: number;
@@ -49,7 +51,7 @@ export default function TypeRacerDuelGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: makeRaceState(prev.players) }));
+      updateRoom((prev) => ({ ...prev, state: makeRaceState(prev.players) }), true, true);
     }
   }, [isHost, room.state, updateRoom]);
 
@@ -87,7 +89,7 @@ export default function TypeRacerDuelGame({
               if (done && !nextWinner) nextWinner = b.name;
             }
             return { ...prev, state: { ...s, racers: nextRacers, winnerName: nextWinner } };
-          }, false);
+          }, true);
         }
       }
     }, 350);
@@ -101,31 +103,44 @@ export default function TypeRacerDuelGame({
 
   const handleTyping = (val: string) => {
     const capped = val.slice(0, st.prompt.length);
+    if (capped.length > typed.length) {
+      const idx = capped.length - 1;
+      playSfx(capped[idx] === st.prompt[idx] ? 'tick' : 'error');
+    }
     setTyped(capped);
     const m = computeTypingMetrics(capped, st.prompt, elapsedSec);
     const finished = m.correctChars >= st.prompt.length;
+    if (finished) {
+      playSfx('win');
+      recordTypingStat(m.wpm, m.accuracy);
+      if (!st.winnerName) recordWin();
+    }
     const myName = room.players.find((p) => p.id === playerId)?.name || 'You';
 
-    updateRoom((prev) => {
-      const s = prev.state;
-      if (!s) return prev;
-      return {
-        ...prev,
-        state: {
-          ...s,
-          racers: {
-            ...s.racers,
-            [playerId]: {
-              progressPct: m.progressPct,
-              wpm: m.wpm,
-              accuracy: m.accuracy,
-              finishedAt: finished ? Date.now() : null,
+    updateRoom(
+      (prev) => {
+        const s = prev.state;
+        if (!s) return prev;
+        return {
+          ...prev,
+          state: {
+            ...s,
+            racers: {
+              ...s.racers,
+              [playerId]: {
+                progressPct: m.progressPct,
+                wpm: m.wpm,
+                accuracy: m.accuracy,
+                finishedAt: finished ? Date.now() : null,
+              },
             },
+            winnerName: s.winnerName || (finished ? myName : null),
           },
-          winnerName: s.winnerName || (finished ? myName : null),
-        },
-      };
-    });
+        };
+      },
+      true,
+      finished
+    );
   };
 
   return (
@@ -153,7 +168,7 @@ export default function TypeRacerDuelGame({
             <button
               onClick={() => {
                 setTyped('');
-                updateRoom((p) => ({ ...p, state: makeRaceState(p.players) }));
+                updateRoom((p) => ({ ...p, state: makeRaceState(p.players) }), true, true);
               }}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
             >

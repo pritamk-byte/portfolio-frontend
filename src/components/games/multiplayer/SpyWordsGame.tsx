@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, Eye, EyeOff, RotateCcw, Send, SkipForward } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordGamePlayed } from '@/lib/gameStats';
 
 type CardRole = 'red' | 'blue' | 'neutral' | 'assassin';
 
@@ -57,7 +59,7 @@ export default function SpyWordsGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: createSpyState() }));
+      updateRoom((prev) => ({ ...prev, state: createSpyState() }), true, true);
     }
   }, [isHost, room.state, updateRoom]);
 
@@ -73,73 +75,93 @@ export default function SpyWordsGame({
     const w = clueWord.trim().split(/\s+/)[0]?.toUpperCase();
     if (!w || st.winner) return;
     setClueWord('');
-    updateRoom((prev) => {
-      if (!prev.state) return prev;
-      return {
-        ...prev,
-        state: {
-          ...prev.state,
-          currentClue: { word: w, count: clueNum, guessesLeft: clueNum + 1 },
-          log: `${prev.state.turn.toUpperCase()} Spymaster clue: "${w}" (${clueNum})`,
-        },
-      };
-    });
+    updateRoom(
+      (prev) => {
+        if (!prev.state) return prev;
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            currentClue: { word: w, count: clueNum, guessesLeft: clueNum + 1 },
+            log: `${prev.state.turn.toUpperCase()} Spymaster clue: "${w}" (${clueNum})`,
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   const revealCard = (idx: number) => {
     if (st.winner || st.cards[idx]?.revealed) return;
-    updateRoom((prev) => {
-      const s = prev.state;
-      if (!s || s.cards[idx].revealed || s.winner) return prev;
-      const cards = s.cards.map((c, i) => (i === idx ? { ...c, revealed: true } : c));
-      const picked = cards[idx];
-      let nextTurn = s.turn;
-      let nextClue = s.currentClue;
-      let winner: 'red' | 'blue' | null = null;
-      let log = `${s.turn.toUpperCase()} revealed ${picked.word}`;
+    updateRoom(
+      (prev) => {
+        const s = prev.state;
+        if (!s || s.cards[idx].revealed || s.winner) return prev;
+        const cards = s.cards.map((c, i) => (i === idx ? { ...c, revealed: true } : c));
+        const picked = cards[idx];
+        let nextTurn = s.turn;
+        let nextClue = s.currentClue;
+        let winner: 'red' | 'blue' | null = null;
+        let log = `${s.turn.toUpperCase()} revealed ${picked.word}`;
 
-      const remRed = cards.filter((c) => c.role === 'red' && !c.revealed).length;
-      const remBlue = cards.filter((c) => c.role === 'blue' && !c.revealed).length;
+        const remRed = cards.filter((c) => c.role === 'red' && !c.revealed).length;
+        const remBlue = cards.filter((c) => c.role === 'blue' && !c.revealed).length;
 
-      if (picked.role === 'assassin') {
-        winner = s.turn === 'red' ? 'blue' : 'red';
-        log = `ASSASSIN triggered (${picked.word})! ${winner.toUpperCase()} Team Wins!`;
-      } else if (remRed === 0) {
-        winner = 'red';
-        log = 'All Red Agents uncovered! RED Wins!';
-      } else if (remBlue === 0) {
-        winner = 'blue';
-        log = 'All Blue Agents uncovered! BLUE Wins!';
-      } else if (picked.role !== s.turn) {
-        nextTurn = s.turn === 'red' ? 'blue' : 'red';
-        nextClue = null;
-        log = `${picked.word} was ${picked.role.toUpperCase()}. Turn passes to ${nextTurn.toUpperCase()}.`;
-      } else if (nextClue) {
-        const left = nextClue.guessesLeft - 1;
-        if (left <= 0) {
+        if (picked.role === 'assassin') {
+          winner = s.turn === 'red' ? 'blue' : 'red';
+          log = `ASSASSIN triggered (${picked.word})! ${winner.toUpperCase()} Team Wins!`;
+          playSfx('error');
+          recordGamePlayed();
+        } else if (remRed === 0) {
+          winner = 'red';
+          log = 'All Red Agents uncovered! RED Wins!';
+          playSfx('win');
+          recordGamePlayed();
+        } else if (remBlue === 0) {
+          winner = 'blue';
+          log = 'All Blue Agents uncovered! BLUE Wins!';
+          playSfx('win');
+          recordGamePlayed();
+        } else if (picked.role !== s.turn) {
           nextTurn = s.turn === 'red' ? 'blue' : 'red';
           nextClue = null;
-        } else {
-          nextClue = { ...nextClue, guessesLeft: left };
+          log = `${picked.word} was ${picked.role.toUpperCase()}. Turn passes to ${nextTurn.toUpperCase()}.`;
+          playSfx('move');
+        } else if (nextClue) {
+          playSfx('click');
+          const left = nextClue.guessesLeft - 1;
+          if (left <= 0) {
+            nextTurn = s.turn === 'red' ? 'blue' : 'red';
+            nextClue = null;
+          } else {
+            nextClue = { ...nextClue, guessesLeft: left };
+          }
         }
-      }
 
-      return {
-        ...prev,
-        state: { cards, turn: nextTurn, currentClue: nextClue, winner, log },
-      };
-    });
+        return {
+          ...prev,
+          state: { cards, turn: nextTurn, currentClue: nextClue, winner, log },
+        };
+      },
+      true,
+      true
+    );
   };
 
   const endTurn = () => {
-    updateRoom((prev) => {
-      if (!prev.state || prev.state.winner) return prev;
-      const next = prev.state.turn === 'red' ? 'blue' : 'red';
-      return {
-        ...prev,
-        state: { ...prev.state, turn: next, currentClue: null, log: `Turn ended. ${next.toUpperCase()} Spymaster up.` },
-      };
-    });
+    updateRoom(
+      (prev) => {
+        if (!prev.state || prev.state.winner) return prev;
+        const next = prev.state.turn === 'red' ? 'blue' : 'red';
+        return {
+          ...prev,
+          state: { ...prev.state, turn: next, currentClue: null, log: `Turn ended. ${next.toUpperCase()} Spymaster up.` },
+        };
+      },
+      true,
+      true
+    );
   };
 
   return (
@@ -167,7 +189,7 @@ export default function SpyWordsGame({
           </button>
           {isHost && (
             <button
-              onClick={() => updateRoom((p) => ({ ...p, state: createSpyState() }))}
+              onClick={() => updateRoom((p) => ({ ...p, state: createSpyState() }), true, true)}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
             >
               <RotateCcw size={14} />

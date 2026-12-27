@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { ArrowLeft, RotateCcw, Trophy } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordWin, recordGamePlayed } from '@/lib/gameStats';
 
 const ROWS = 6;
 const COLS = 7;
@@ -64,10 +66,14 @@ export default function ConnectFourGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({
-        ...prev,
-        state: { board: emptyBoard(), turnPlayerIdx: 0, winnerIdx: null },
-      }));
+      updateRoom(
+        (prev) => ({
+          ...prev,
+          state: { board: emptyBoard(), turnPlayerIdx: 0, winnerIdx: null },
+        }),
+        true,
+        true
+      );
     }
   }, [isHost, room.state, updateRoom]);
 
@@ -99,14 +105,18 @@ export default function ConnectFourGame({
       const nextBoard = dropDiscInCol(st.board, chosen, mark);
       if (!nextBoard) return;
       const w = checkWinner(nextBoard);
-      updateRoom((prev) => ({
-        ...prev,
-        state: {
-          board: nextBoard,
-          turnPlayerIdx: st.turnPlayerIdx === 0 ? 1 : 0,
-          winnerIdx: w === 'draw' ? 'draw' : w ? ((w - 1) as 0 | 1) : null,
-        },
-      }));
+      updateRoom(
+        (prev) => ({
+          ...prev,
+          state: {
+            board: nextBoard,
+            turnPlayerIdx: st.turnPlayerIdx === 0 ? 1 : 0,
+            winnerIdx: w === 'draw' ? 'draw' : w ? ((w - 1) as 0 | 1) : null,
+          },
+        }),
+        true,
+        true
+      );
     }, 450);
     return () => clearTimeout(timer);
   }, [isHost, st, activeTwo, updateRoom]);
@@ -124,14 +134,29 @@ export default function ConnectFourGame({
     const nextBoard = dropDiscInCol(st.board, col, mark);
     if (!nextBoard) return;
     const w = checkWinner(nextBoard);
-    updateRoom((prev) => ({
-      ...prev,
-      state: {
-        board: nextBoard,
-        turnPlayerIdx: st.turnPlayerIdx === 0 ? 1 : 0,
-        winnerIdx: w === 'draw' ? 'draw' : w ? ((w - 1) as 0 | 1) : null,
-      },
-    }));
+    if (w && w !== 'draw') {
+      const wonByMe = activeTwo[w - 1]?.id === playerId;
+      playSfx(wonByMe ? 'win' : 'lose');
+      if (wonByMe) recordWin();
+      else recordGamePlayed();
+    } else if (w === 'draw') {
+      playSfx('move');
+      recordGamePlayed();
+    } else {
+      playSfx('drop');
+    }
+    updateRoom(
+      (prev) => ({
+        ...prev,
+        state: {
+          board: nextBoard,
+          turnPlayerIdx: st.turnPlayerIdx === 0 ? 1 : 0,
+          winnerIdx: w === 'draw' ? 'draw' : w ? ((w - 1) as 0 | 1) : null,
+        },
+      }),
+      true,
+      true
+    );
   };
 
   return (
@@ -156,7 +181,7 @@ export default function ConnectFourGame({
         <div className="flex items-center gap-1.5">
           {isHost && (
             <button
-              onClick={() => updateRoom((p) => ({ ...p, state: { board: emptyBoard(), turnPlayerIdx: 0, winnerIdx: null } }))}
+              onClick={() => updateRoom((p) => ({ ...p, state: { board: emptyBoard(), turnPlayerIdx: 0, winnerIdx: null } }), true, true)}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
               title="Reset Board"
             >

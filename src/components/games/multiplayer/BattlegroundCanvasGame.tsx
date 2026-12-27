@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RotateCcw, Shield, Zap, RefreshCw, Crosshair } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordBattlegroundStat } from '@/lib/gameStats';
 
 const ARENA_W = 860;
 const ARENA_H = 540;
@@ -150,6 +152,8 @@ export default function BattlegroundCanvasGame({
     zoneRadius: number;
     winnerName: string | null;
     startedAt: number;
+    shake: number;
+    dmgFlash: number;
   }>({
     fighters: spawnFighters(room.players),
     bullets: [],
@@ -157,6 +161,8 @@ export default function BattlegroundCanvasGame({
     zoneRadius: 460,
     winnerName: null,
     startedAt: performance.now(),
+    shake: 0,
+    dmgFlash: 0,
   });
 
   const remoteInterpRef = useRef<Record<string, { x: number; y: number; angle: number }>>({});
@@ -183,19 +189,29 @@ export default function BattlegroundCanvasGame({
       zoneRadius: 460,
       winnerName: null,
       startedAt: performance.now(),
+      shake: 0,
+      dmgFlash: 0,
     };
     simRef.current = fresh;
     if (isHost) {
-      updateRoom((prev) => ({
-        ...prev,
-        state: { fighters: fresh.fighters, bullets: [], zoneRadius: fresh.zoneRadius, winnerName: null },
-      }));
+      updateRoom(
+        (prev) => ({
+          ...prev,
+          state: { fighters: fresh.fighters, bullets: [], zoneRadius: fresh.zoneRadius, winnerName: null },
+        }),
+        true,
+        true
+      );
     }
   };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       keysRef.current[k] = true;
       if (k === 'r') actionQueueRef.current.reload = true;
       if (k === 'shift' || e.code === 'Space') {
@@ -326,21 +342,30 @@ export default function BattlegroundCanvasGame({
             )[0];
             if (target) {
               const dist = Math.hypot(target.x - f.x, target.y - f.y);
-              ang = Math.atan2(target.y - f.y, target.x - f.x);
+              const baseAng = Math.atan2(target.y - f.y, target.x - f.x);
+              // Organic human-like aim wobble instead of pixel-perfect aimbot
+              const wobble = Math.sin(now / 260 + f.x * 0.03) * 0.13;
+              ang = baseAng + wobble;
               const distFromCenter = Math.hypot(f.x - cx, f.y - cy);
-              if (distFromCenter > sim.zoneRadius - 32) {
+              if (distFromCenter > sim.zoneRadius - 40) {
                 const toCenter = Math.atan2(cy - f.y, cx - f.x);
                 mx = Math.cos(toCenter);
                 my = Math.sin(toCenter);
-              } else if (dist > 190) {
-                mx = Math.cos(ang);
-                my = Math.sin(ang);
+              } else if (dist > 205) {
+                mx = Math.cos(baseAng);
+                my = Math.sin(baseAng);
               } else {
-                const strafe = ang + Math.PI / 2;
-                mx = Math.cos(strafe) * Math.sin(now / 700 + f.x * 0.01);
-                my = Math.sin(strafe) * Math.sin(now / 700 + f.x * 0.01);
+                const strafe = baseAng + Math.PI / 2;
+                mx = Math.cos(strafe) * Math.sin(now / 650 + f.x * 0.01);
+                my = Math.sin(strafe) * Math.sin(now / 650 + f.x * 0.01);
               }
-              wantsFire = dist < 390;
+              // Crate bump recovery so bots smoothly slide around obstacles
+              if (CRATES.some((cr) => circleRectResolve(f.x + mx * 18, f.y + my * 18, PLAYER_RADIUS, cr).hit)) {
+                const tangent = Math.atan2(my, mx) + (f.name.length % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
+                mx = Math.cos(tangent);
+                my = Math.sin(tangent);
+              }
+              wantsFire = dist < 395 && now > sim.startedAt + 1500;
               if (f.hp < 50 && now > f.shieldCdUntil) reqShield = true;
             }
           } else {
@@ -372,6 +397,7 @@ export default function BattlegroundCanvasGame({
             f.dashCdUntil = now + 2600;
             f.vx += mx * 540;
             f.vy += my * 540;
+            if (f.id === playerId) playSfx('boost');
             addBurst(f.x, f.y, f.color, 6);
           }
 
@@ -401,11 +427,15 @@ export default function BattlegroundCanvasGame({
             }
           }
 
-          if (wantsFire && now > f.fireCdUntil && now > f.reloadingUntil) {
+          if (wantsFire && now > f.fireCdUntil && now > f.reloadingUntil && now > sim.startedAt + 1500) {
             if (f.ammo > 0) {
               f.ammo -= 1;
-              f.fireCdUntil = now + 175;
-              const speed = 560;
+              f.fireCdUntil = now + (f.isBot ? 235 : 170);
+              if (f.id === playerId) {
+                playSfx('shoot');
+                sim.shake = Math.min(4, sim.shake + 1.4);
+              }
+              const speed = 580;
               sim.bullets.push({
                 x: f.x + Math.cos(f.angle) * (PLAYER_RADIUS + 6),
                 y: f.y + Math.sin(f.angle) * (PLAYER_RADIUS + 6),
@@ -440,6 +470,13 @@ export default function BattlegroundCanvasGame({
               hitFighter = true;
               const shieldBubble = now < target.shieldActiveUntil;
               const dmg = shieldBubble ? 5 : 17;
+              if (target.id === playerId) {
+                playSfx('hit');
+                sim.shake = Math.min(10, sim.shake + 5.5);
+                sim.dmgFlash = 0.45;
+              } else if (b.ownerId === playerId) {
+                playSfx('hit');
+              }
               if (target.shield > 0 && !shieldBubble) {
                 const absorb = Math.min(target.shield, dmg);
                 target.shield -= absorb;
@@ -465,9 +502,13 @@ export default function BattlegroundCanvasGame({
         const aliveNow = sim.fighters.filter((f) => f.alive);
         if (aliveNow.length <= 1 && !sim.winnerName && sim.fighters.length > 1) {
           sim.winnerName = aliveNow[0]?.name || 'Draw';
+          const me = sim.fighters.find((f) => f.id === playerId);
+          const myWon = aliveNow[0]?.id === playerId;
+          playSfx(myWon ? 'win' : 'lose');
+          recordBattlegroundStat(myWon, me?.kills || 0);
         }
 
-        if (now - lastNetPush > 85) {
+        if (now - lastNetPush > 95) {
           lastNetPush = now;
           updateRoom(
             (prev) => ({
@@ -479,22 +520,34 @@ export default function BattlegroundCanvasGame({
                 winnerName: sim.winnerName,
               },
             }),
-            false
+            true
           );
         }
       }
 
-      // Particles update
+      // Decay camera shake & flash + Particles update
+      sim.shake = Math.max(0, sim.shake - dt * 28);
+      sim.dmgFlash = Math.max(0, sim.dmgFlash - dt * 1.6);
       sim.particles = sim.particles
         .map((p) => ({ ...p, x: p.x + p.vx * dt, y: p.y + p.vy * dt, life: p.life - dt }))
         .filter((p) => p.life > 0);
 
-      // Render Arena Canvas
+      // Render Arena Canvas (HiDPI crisp)
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const tw = Math.round(ARENA_W * dpr);
+        const th = Math.round(ARENA_H * dpr);
+        if (canvas.width !== tw || canvas.height !== th) {
+          canvas.width = tw;
+          canvas.height = th;
+        }
+        const sx = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 2 : 0;
+        const sy = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 2 : 0;
+        ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
         ctx.fillStyle = '#090d14';
-        ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+        ctx.fillRect(-12, -12, ARENA_W + 24, ARENA_H + 24);
 
         // Tactical Grid
         ctx.strokeStyle = 'rgba(255,255,255,0.045)';
@@ -602,6 +655,23 @@ export default function BattlegroundCanvasGame({
           ctx.fill();
         }
         ctx.globalAlpha = 1;
+        if (sim.dmgFlash > 0) {
+          ctx.fillStyle = `rgba(244, 63, 94, ${sim.dmgFlash * 0.45})`;
+          ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+        }
+        const elapsedStart = now - sim.startedAt;
+        if (elapsedStart < 1700 && !sim.winnerName) {
+          const label = elapsedStart < 550 ? '3' : elapsedStart < 1100 ? '2' : elapsedStart < 1450 ? '1' : 'FIGHT!';
+          ctx.save();
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+          ctx.font = '900 44px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = label === 'FIGHT!' ? '#34d399' : '#fbbf24';
+          ctx.fillText(label, ARENA_W / 2, ARENA_H / 2);
+          ctx.restore();
+        }
       }
 
       if (now - lastHudSync > 90) {
@@ -682,7 +752,7 @@ export default function BattlegroundCanvasGame({
       </div>
 
       {/* Arena Viewport */}
-      <div className="relative flex-1 flex items-center justify-center p-2 min-h-0 overflow-hidden">
+      <div className="relative flex-1 w-full flex items-center justify-center p-2 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
           width={ARENA_W}
@@ -691,7 +761,7 @@ export default function BattlegroundCanvasGame({
           onMouseDown={() => { mouseRef.current.down = true; }}
           onMouseUp={() => { mouseRef.current.down = false; }}
           onMouseLeave={() => { mouseRef.current.down = false; }}
-          className="max-w-full max-h-full aspect-[860/540] rounded-xl border border-white/15 shadow-2xl cursor-crosshair"
+          className="w-auto h-auto max-w-full max-h-full object-contain aspect-[860/540] rounded-xl border border-white/15 shadow-2xl cursor-crosshair"
         />
 
         {/* Desktop Ability Cooldown Pills */}
@@ -719,33 +789,35 @@ export default function BattlegroundCanvasGame({
         </div>
 
         {/* Mobile Dual Virtual Joysticks + Action Buttons */}
-        <div className="md:hidden absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-none">
+        <div className="md:hidden absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-none select-none touch-none">
           <div
-            onTouchStart={(e) => handleJoyTouch(e, 'move')}
-            onTouchMove={(e) => handleJoyTouch(e, 'move')}
+            onTouchStart={(e) => { e.preventDefault(); handleJoyTouch(e, 'move'); }}
+            onTouchMove={(e) => { e.preventDefault(); handleJoyTouch(e, 'move'); }}
             onTouchEnd={() => { joyMoveRef.current = { dx: 0, dy: 0 }; }}
-            className="pointer-events-auto w-24 h-24 rounded-full bg-white/10 border border-white/25 backdrop-blur-sm flex items-center justify-center touch-none"
+            onTouchCancel={() => { joyMoveRef.current = { dx: 0, dy: 0 }; }}
+            className="pointer-events-auto w-24 h-24 rounded-full bg-white/10 border border-white/25 backdrop-blur-sm flex items-center justify-center touch-none select-none"
           >
             <span className="text-[10px] font-bold text-white/70">MOVE</span>
           </div>
 
-          <div className="pointer-events-auto flex flex-col gap-1.5">
-            <button onClick={() => { actionQueueRef.current.dash = true; }} className="px-3 py-1.5 rounded-full bg-amber-600/85 text-white text-[10px] font-bold">
+          <div className="pointer-events-auto flex flex-col gap-1.5 touch-none">
+            <button type="button" onPointerDown={(e) => { e.preventDefault(); actionQueueRef.current.dash = true; }} className="px-3 py-1.5 rounded-full bg-amber-600/85 active:bg-amber-500 text-white text-[10px] font-bold touch-none">
               Dash
             </button>
-            <button onClick={() => { actionQueueRef.current.shield = true; }} className="px-3 py-1.5 rounded-full bg-sky-600/85 text-white text-[10px] font-bold">
+            <button type="button" onPointerDown={(e) => { e.preventDefault(); actionQueueRef.current.shield = true; }} className="px-3 py-1.5 rounded-full bg-sky-600/85 active:bg-sky-500 text-white text-[10px] font-bold touch-none">
               Shield
             </button>
-            <button onClick={() => { actionQueueRef.current.reload = true; }} className="px-3 py-1.5 rounded-full bg-zinc-700/90 text-white text-[10px] font-bold">
+            <button type="button" onPointerDown={(e) => { e.preventDefault(); actionQueueRef.current.reload = true; }} className="px-3 py-1.5 rounded-full bg-zinc-700/90 active:bg-zinc-600 text-white text-[10px] font-bold touch-none">
               Reload
             </button>
           </div>
 
           <div
-            onTouchStart={(e) => handleJoyTouch(e, 'aim')}
-            onTouchMove={(e) => handleJoyTouch(e, 'aim')}
+            onTouchStart={(e) => { e.preventDefault(); handleJoyTouch(e, 'aim'); }}
+            onTouchMove={(e) => { e.preventDefault(); handleJoyTouch(e, 'aim'); }}
             onTouchEnd={() => { joyAimRef.current = { dx: 0, dy: 0, active: false }; }}
-            className="pointer-events-auto w-24 h-24 rounded-full bg-rose-500/20 border border-rose-400/40 backdrop-blur-sm flex items-center justify-center touch-none"
+            onTouchCancel={() => { joyAimRef.current = { dx: 0, dy: 0, active: false }; }}
+            className="pointer-events-auto w-24 h-24 rounded-full bg-rose-500/20 border border-rose-400/40 backdrop-blur-sm flex items-center justify-center touch-none select-none"
           >
             <Crosshair size={18} className="text-rose-300" />
           </div>
@@ -756,12 +828,17 @@ export default function BattlegroundCanvasGame({
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
             <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Match Over</div>
             <div className="text-2xl font-extrabold text-white">{hud.winnerName} Wins!</div>
-            <button
-              onClick={resetArena}
-              className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <RotateCcw size={14} /> Play Again
-            </button>
+            {isHost ? (
+              <button
+                type="button"
+                onClick={resetArena}
+                className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <RotateCcw size={14} /> Play Again
+              </button>
+            ) : (
+              <span className="text-xs text-zinc-400">Waiting for host to start rematch...</span>
+            )}
           </div>
         )}
       </div>

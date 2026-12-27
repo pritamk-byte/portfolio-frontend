@@ -4,6 +4,8 @@ import { X, Minus, Maximize2, Check, Monitor, Folder, Bell, Trash2 } from 'lucid
 import { APP_REGISTRY, DEFAULT_PINNED_APPS, getAppById } from '@/lib/appRegistry';
 import { notifyOS } from '@/lib/portfolioData';
 import { useOS } from '@/context/OSContext';
+import AppErrorBoundary from './AppErrorBoundary';
+import { isSfxMuted } from '@/lib/soundEffects';
 
 import NetworkApp from './NetworkApp';
 import NotesApp from './NotesApp';
@@ -50,7 +52,7 @@ let sharedAudioCtx: AudioContext | null = null;
 
 const playSystemSound = (type: 'pop' | 'click') => {
   if (typeof window === 'undefined') return;
-  if (localStorage.getItem('pritam_os_sounds') === 'false') return;
+  if (isSfxMuted() || localStorage.getItem('pritam_os_sounds') === 'false') return;
   const savedVol = localStorage.getItem('pritam_os_volume');
   const masterVolume = savedVol !== null ? parseInt(savedVol) / 100 : 0.25;
   if (masterVolume === 0) return;
@@ -318,7 +320,7 @@ function DesktopWindow({
           </div>
         )}
 
-        <div className="flex-1 w-full h-full relative bg-os-window overflow-hidden flex flex-col">
+        <div className="flex-1 min-h-0 w-full relative bg-os-window overflow-hidden flex flex-col">
           {(isDragging || isResizing) && <div className="absolute inset-0 z-[100] cursor-grabbing"></div>}
           {children}
         </div>
@@ -573,6 +575,7 @@ export default function HUD() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
         if (dockContextMenu.show) {
           setDockContextMenu((prev) => ({ ...prev, show: false }));
@@ -657,6 +660,24 @@ export default function HUD() {
       }
       if (id === 'launchpad') {
         setLaunchpadOpen((prev) => !prev);
+        return;
+      }
+      const CONSOLIDATED_HUB_GAMES = new Set([
+        'chess',
+        'minesweeper',
+        'tetris',
+        'snake',
+        'game2048',
+        'typing-trainer',
+      ]);
+      if (CONSOLIDATED_HUB_GAMES.has(id)) {
+        sessionStorage.setItem('pritam_os_pending_hub_game', id);
+        setLaunchpadOpen(false);
+        setOpenApps((prev) => (prev.includes('gamehub') ? prev : [...prev, 'gamehub']));
+        focusApp('gamehub');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('open-gamehub-game', { detail: { gameId: id } }));
+        }, 45);
         return;
       }
       const appDef = getAppById(id);
@@ -932,7 +953,9 @@ export default function HUD() {
             onMinimize={() => handleMinimizeApp(appId)}
             onClose={() => handleCloseApp(appId)}
           >
-            {content}
+            <AppErrorBoundary appName={info.title || info.label} resetKey={appId}>
+              {content}
+            </AppErrorBoundary>
           </DesktopWindow>
         );
       })}

@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { ArrowLeft, RotateCcw, Shuffle, Check, Crosshair } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordWin } from '@/lib/gameStats';
 
 const SIZE = 8;
 const SHIPS = [5, 4, 3, 3, 2];
@@ -100,30 +102,45 @@ export default function BattleshipGame({
 
     const timer = setTimeout(() => {
       const oppSide = st.sides[opponent.id];
-      const targets: [number, number][] = [];
+      const huntTargets: [number, number][] = [];
+      const parityTargets: [number, number][] = [];
+      const allTargets: [number, number][] = [];
+
       for (let r = 0; r < SIZE; r++) {
         for (let c = 0; c < SIZE; c++) {
-          if (oppSide.shots[r][c] === null) targets.push([r, c]);
+          if (oppSide.shots[r][c] === null) {
+            allTargets.push([r, c]);
+            if ((r + c) % 2 === 0) parityTargets.push([r, c]);
+            const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            if (dirs.some(([dr, dc]) => oppSide.shots[r + dr]?.[c + dc] === 'hit')) {
+              huntTargets.push([r, c]);
+            }
+          }
         }
       }
-      if (targets.length === 0) return;
-      const [tr, tc] = targets[Math.floor(Math.random() * targets.length)];
+      if (allTargets.length === 0) return;
+      const pool = huntTargets.length > 0 ? huntTargets : parityTargets.length > 0 ? parityTargets : allTargets;
+      const [tr, tc] = pool[Math.floor(Math.random() * pool.length)];
       const nextShots = oppSide.shots.map((row) => [...row]);
       nextShots[tr][tc] = oppSide.ships[tr][tc] ? 'hit' : 'miss';
       const nextSide: BoardSide = { ...oppSide, shots: nextShots };
       const won = allSunk(nextSide);
-      updateRoom((prev) => ({
-        ...prev,
-        state: prev.state
-          ? {
-              ...prev.state,
-              sides: { ...prev.state.sides, [opponent.id]: nextSide },
-              turnPlayerId: opponent.id,
-              phase: won ? 'over' : 'battle',
-              winnerId: won ? curr.id : null,
-            }
-          : prev.state,
-      }));
+      updateRoom(
+        (prev) => ({
+          ...prev,
+          state: prev.state
+            ? {
+                ...prev.state,
+                sides: { ...prev.state.sides, [opponent.id]: nextSide },
+                turnPlayerId: opponent.id,
+                phase: won ? 'over' : 'battle',
+                winnerId: won ? curr.id : null,
+              }
+            : prev.state,
+        }),
+        true,
+        true
+      );
     }, 550);
     return () => clearTimeout(timer);
   }, [isHost, st, players, updateRoom]);
@@ -144,59 +161,78 @@ export default function BattleshipGame({
 
   const randomizeMine = () => {
     if (st.phase !== 'setup') return;
-    updateRoom((prev) => {
-      if (!prev.state) return prev;
-      return {
-        ...prev,
-        state: {
-          ...prev.state,
-          sides: {
-            ...prev.state.sides,
-            [playerId]: { ...prev.state.sides[playerId], ships: randomFleet() },
+    updateRoom(
+      (prev) => {
+        if (!prev.state) return prev;
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            sides: {
+              ...prev.state.sides,
+              [playerId]: { ...prev.state.sides[playerId], ships: randomFleet() },
+            },
           },
-        },
-      };
-    });
+        };
+      },
+      true,
+      true
+    );
   };
 
   const markReady = () => {
-    updateRoom((prev) => {
-      if (!prev.state) return prev;
-      const nextSides = {
-        ...prev.state.sides,
-        [playerId]: { ...prev.state.sides[playerId], ready: true },
-      };
-      const bothReady = players.every((p) => nextSides[p.id]?.ready);
-      return {
-        ...prev,
-        state: {
-          ...prev.state,
-          sides: nextSides,
-          phase: bothReady ? 'battle' : 'setup',
-        },
-      };
-    });
+    updateRoom(
+      (prev) => {
+        if (!prev.state) return prev;
+        const nextSides = {
+          ...prev.state.sides,
+          [playerId]: { ...prev.state.sides[playerId], ready: true },
+        };
+        const bothReady = players.every((p) => nextSides[p.id]?.ready);
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            sides: nextSides,
+            phase: bothReady ? 'battle' : 'setup',
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   const fireAt = (r: number, c: number) => {
     if (!isMyTurn || !oppSide || oppSide.shots[r][c] !== null) return;
     const nextShots = oppSide.shots.map((row) => [...row]);
-    nextShots[r][c] = oppSide.ships[r][c] ? 'hit' : 'miss';
+    const isHit = oppSide.ships[r][c];
+    nextShots[r][c] = isHit ? 'hit' : 'miss';
     const nextOppSide: BoardSide = { ...oppSide, shots: nextShots };
     const won = allSunk(nextOppSide);
-    updateRoom((prev) => {
-      if (!prev.state) return prev;
-      return {
-        ...prev,
-        state: {
-          ...prev.state,
-          sides: { ...prev.state.sides, [oppPlayer.id]: nextOppSide },
-          turnPlayerId: oppPlayer.id,
-          phase: won ? 'over' : 'battle',
-          winnerId: won ? playerId : null,
-        },
-      };
-    });
+    if (won) {
+      playSfx('win');
+      recordWin();
+    } else {
+      playSfx(isHit ? 'hit' : 'tick');
+    }
+    updateRoom(
+      (prev) => {
+        if (!prev.state) return prev;
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            sides: { ...prev.state.sides, [oppPlayer.id]: nextOppSide },
+            turnPlayerId: oppPlayer.id,
+            phase: won ? 'over' : 'battle',
+            winnerId: won ? playerId : null,
+          },
+        };
+      },
+      true,
+      true
+    );
   };
 
   return (
@@ -224,7 +260,7 @@ export default function BattleshipGame({
         <div className="flex items-center gap-1.5">
           {isHost && (
             <button
-              onClick={() => updateRoom((p) => ({ ...p, state: createInitialState() }))}
+              onClick={() => updateRoom((p) => ({ ...p, state: createInitialState() }), true, true)}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
             >
               <RotateCcw size={14} />

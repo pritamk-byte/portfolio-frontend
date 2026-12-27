@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordWin, recordGamePlayed } from '@/lib/gameStats';
 
 const GRID = 4; // 4x4 boxes = 5x5 dots
 
@@ -80,7 +82,7 @@ export default function DotsAndBoxesGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: makeInitialDotsState(Math.max(2, players.length)) }));
+      updateRoom((prev) => ({ ...prev, state: makeInitialDotsState(Math.max(2, players.length)) }), true, true);
     }
   }, [isHost, room.state, players.length, updateRoom]);
 
@@ -118,7 +120,7 @@ export default function DotsAndBoxesGame({
           ? completing[0]
           : candidates[Math.floor(Math.random() * candidates.length)];
       const next = applyEdgeMove(st, pick.kind, pick.r, pick.c, players.length);
-      if (next) updateRoom((prev) => ({ ...prev, state: next }));
+      if (next) updateRoom((prev) => ({ ...prev, state: next }), true, true);
     }, 420);
     return () => clearTimeout(timer);
   }, [isHost, st, players, updateRoom]);
@@ -133,7 +135,19 @@ export default function DotsAndBoxesGame({
   const clickEdge = (kind: 'h' | 'v', r: number, c: number) => {
     if (!isMyTurn) return;
     const next = applyEdgeMove(st, kind, r, c, players.length);
-    if (next) updateRoom((prev) => ({ ...prev, state: next }));
+    if (next) {
+      if (next.finished) {
+        const top = Math.max(...next.scores);
+        const myIdx = players.findIndex((p) => p.id === playerId);
+        const won = myIdx >= 0 && next.scores[myIdx] === top;
+        playSfx(won ? 'win' : 'lose');
+        if (won) recordWin();
+        else recordGamePlayed();
+      } else {
+        playSfx('move');
+      }
+      updateRoom((prev) => ({ ...prev, state: next }), true, true);
+    }
   };
 
   return (
@@ -155,7 +169,7 @@ export default function DotsAndBoxesGame({
         <div className="flex items-center gap-1.5">
           {isHost && (
             <button
-              onClick={() => updateRoom((p) => ({ ...p, state: makeInitialDotsState(players.length) }))}
+              onClick={() => updateRoom((p) => ({ ...p, state: makeInitialDotsState(players.length) }), true, true)}
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
             >
               <RotateCcw size={14} />

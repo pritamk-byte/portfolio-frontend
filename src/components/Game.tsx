@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Trophy, RotateCcw, Play, Pause, Gamepad2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Zap } from 'lucide-react';
 import HowToPlayModal, { HowToPlayButton } from './games/HowToPlayModal';
+import { playSfx } from '@/lib/soundEffects';
+import { recordHighScoreStat } from '@/lib/gameStats';
 
 const SNAKE_HOW_TO = [
   {
@@ -86,6 +88,14 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetPx = Math.round(CANVAS_SIZE * dpr);
+    if (canvas.width !== targetPx || canvas.height !== targetPx) {
+      canvas.width = targetPx;
+      canvas.height = targetPx;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     ctx.fillStyle = '#090b0f';
     ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
@@ -186,9 +196,13 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
   useEffect(() => {
     if (!isActiveWindow) return;
     const handleKeyPress = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+      if (helpOpen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
+        e.preventDefault();
+      }
       if (e.key === ' ') {
         if (gameOver) resetGame();
         else setIsPaused((p) => !p);
@@ -204,7 +218,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
     };
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [isActiveWindow, isPaused, gameOver, queueDirection, resetGame]);
+  }, [isActiveWindow, isPaused, gameOver, helpOpen, queueDirection, resetGame]);
 
   useEffect(() => {
     if (isPaused || gameOver) return;
@@ -219,11 +233,15 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
         nx = (nx + GRID_SIZE) % GRID_SIZE;
         ny = (ny + GRID_SIZE) % GRID_SIZE;
       } else if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) {
+        playSfx('lose');
+        recordHighScoreStat('snake', scoreRef.current);
         setGameOver(true);
         return;
       }
 
       if (prevSnake.some((seg) => seg.x === nx && seg.y === ny)) {
+        playSfx('lose');
+        recordHighScoreStat('snake', scoreRef.current);
         setGameOver(true);
         return;
       }
@@ -231,6 +249,7 @@ export default function Game({ isActiveWindow = true }: { isActiveWindow?: boole
       const nextSnake = [{ x: nx, y: ny }, ...prevSnake];
       const food = foodRef.current;
       if (nx === food.x && ny === food.y) {
+        playSfx('move');
         const cx = food.x * CELL + CELL / 2;
         const cy = food.y * CELL + CELL / 2;
         for (let i = 0; i < 12; i++) {

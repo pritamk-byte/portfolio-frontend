@@ -248,6 +248,7 @@ export default function Hero() {
 
   const [showIcons, setShowIcons] = useState(true);
   const [showDock, setShowDock] = useState(true);
+  const [isMobile, setIsMobile] = useState(false);
   const [customFolders, setCustomFolders] = useState<any[]>([]);
   const [activeWidgets, setActiveWidgets] = useState<DesktopWidgetId[]>(['clock']);
 
@@ -278,6 +279,24 @@ export default function Hero() {
       }));
     return [...appIcons, ...customFolders];
   }, [installedApps, customFolders]);
+
+  useEffect(() => {
+    const checkViewport = () => setIsMobile(window.innerWidth < 768);
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
+    return () => window.removeEventListener('resize', checkViewport);
+  }, []);
+
+  useEffect(() => {
+    if (bootStage !== 'desktop') return;
+    const roomParam = new URLSearchParams(window.location.search).get('room');
+    if (roomParam && roomParam.trim()) {
+      const t = setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('launch-app', { detail: 'gamehub' }));
+      }, 250);
+      return () => clearTimeout(t);
+    }
+  }, [bootStage]);
 
   useEffect(() => {
     setIsOnline(navigator.onLine);
@@ -554,6 +573,7 @@ export default function Hero() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape' && contextMenu.show) {
         setContextMenu((prev) => ({ ...prev, show: false }));
       }
@@ -719,22 +739,48 @@ export default function Hero() {
 
         <div className={`absolute inset-0 z-10 transition-opacity duration-300 ${bootStage === 'desktop' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
           {showIcons && (
-            <div className="relative w-full h-full pointer-events-auto">
-              {icons.map((item, index) => (
-                <DraggableIcon
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  isSelected={selectedIcon === item.id}
-                  renameTarget={renameTarget}
-                  onClearRenameTarget={() => setRenameTarget(null)}
-                  onClick={handleIconClick}
-                  onDoubleClick={() => launchApp(item.id)}
-                  onRename={handleRenameFolder}
-                  onContextMenu={handleIconContextMenu}
-                />
-              ))}
-            </div>
+            isMobile ? (
+              <div className="w-full h-full overflow-y-auto pt-12 pb-28 px-4 grid grid-cols-4 gap-x-2 gap-y-4 content-start pointer-events-auto">
+                {icons.map((item) => {
+                  const IconComponent = item.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        launchApp(item.id);
+                      }}
+                      className="flex flex-col items-center justify-start gap-1.5 p-1.5 rounded-2xl active:scale-90 transition-transform"
+                    >
+                      <div className="w-[52px] h-[52px] rounded-2xl bg-black/45 backdrop-blur-md border border-white/15 flex items-center justify-center shadow-[0_6px_16px_rgba(0,0,0,0.45)]">
+                        <IconComponent size={28} className={`${item.color} ${item.fill || ''}`} strokeWidth={1.65} />
+                      </div>
+                      <span className="text-[11px] font-medium text-white text-center leading-tight line-clamp-2 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="relative w-full h-full pointer-events-auto">
+                {icons.map((item, index) => (
+                  <DraggableIcon
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    isSelected={selectedIcon === item.id}
+                    renameTarget={renameTarget}
+                    onClearRenameTarget={() => setRenameTarget(null)}
+                    onClick={handleIconClick}
+                    onDoubleClick={() => launchApp(item.id)}
+                    onRename={handleRenameFolder}
+                    onContextMenu={handleIconContextMenu}
+                  />
+                ))}
+              </div>
+            )
           )}
         </div>
 

@@ -5,11 +5,12 @@ import {
   CloudSun, SlidersHorizontal, Bluetooth, Monitor, Volume2, Sun, Moon,
   Image as ImageIcon, Languages, CloudRain, Cloud, CloudLightning, Snowflake,
   Lock, Power, Settings, LayoutGrid, Sparkles, Play, Pause, SkipBack, SkipForward,
-  Music2, Camera
+  Music2, Camera, VolumeX
 } from 'lucide-react';
 import { notifyOS } from '@/lib/portfolioData';
 import { useOS } from '@/context/OSContext';
 import { useMusic } from '@/context/MusicContext';
+import { useSfxMuted } from '@/lib/soundEffects';
 
 type MenuActionItem = {
   label: string;
@@ -38,6 +39,7 @@ const EXPIRATION_TIME_MS = 60 * 60 * 1000;
 export default function Header() {
   const { triggerScreenshot } = useOS();
   const { currentTrack, isPlaying, progress, duration, togglePlay, nextTrack, prevTrack, seekTo } = useMusic();
+  const [sfxMuted, toggleSfxMuted] = useSfxMuted();
 
   const [currentDateObj, setCurrentDateObj] = useState(new Date());
   const [time, setTime] = useState<string>('');
@@ -563,6 +565,19 @@ export default function Header() {
             </div>
           )}
         </div>
+
+        {/* Global Mute / Unmute SFX Toggle */}
+        <button
+          type="button"
+          onClick={toggleSfxMuted}
+          className={`flex items-center gap-1 px-1.5 h-6 rounded hover:bg-white/10 transition-colors ${
+            sfxMuted ? 'text-rose-400' : 'opacity-90'
+          }`}
+          title={sfxMuted ? 'Unmute OS & Game Sound Effects' : 'Mute OS & Game Sound Effects'}
+          aria-label={sfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+        >
+          {sfxMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+        </button>
 
         {/* Screen Snapshot Quick Button */}
         <button

@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, RotateCcw, Trophy } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
+import { playSfx } from '@/lib/soundEffects';
+import { recordWin, recordGamePlayed } from '@/lib/gameStats';
 
 const FIVE_WORDS = [
   'STACK', 'REACT', 'FRAME', 'LOGIC', 'SWIFT', 'CLOUD', 'ASYNC', 'CLASS',
@@ -63,7 +65,7 @@ export default function WordleDuelGame({
 
   useEffect(() => {
     if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: makeWordleState(prev.players) }));
+      updateRoom((prev) => ({ ...prev, state: makeWordleState(prev.players) }), true, true);
     }
   }, [isHost, room.state, updateRoom]);
 
@@ -79,32 +81,36 @@ export default function WordleDuelGame({
 
     const bot = activeBots[0];
     const timer = setTimeout(() => {
-      updateRoom((prev) => {
-        const s = prev.state;
-        if (!s || s.winnerName) return prev;
-        const att = s.attempts[bot.id] || { guesses: [], solved: false, solvedAt: null };
-        if (att.solved || att.guesses.length >= 6) return prev;
-        const pick =
-          att.guesses.length >= 3 && Math.random() < 0.45
-            ? s.targetWord
-            : BOT_VOCAB[Math.floor(Math.random() * BOT_VOCAB.length)];
-        const solved = pick === s.targetWord;
-        return {
-          ...prev,
-          state: {
-            ...s,
-            attempts: {
-              ...s.attempts,
-              [bot.id]: {
-                guesses: [...att.guesses, pick],
-                solved,
-                solvedAt: solved ? Date.now() : null,
+      updateRoom(
+        (prev) => {
+          const s = prev.state;
+          if (!s || s.winnerName) return prev;
+          const att = s.attempts[bot.id] || { guesses: [], solved: false, solvedAt: null };
+          if (att.solved || att.guesses.length >= 6) return prev;
+          const pick =
+            att.guesses.length >= 3 && Math.random() < 0.45
+              ? s.targetWord
+              : BOT_VOCAB[Math.floor(Math.random() * BOT_VOCAB.length)];
+          const solved = pick === s.targetWord;
+          return {
+            ...prev,
+            state: {
+              ...s,
+              attempts: {
+                ...s.attempts,
+                [bot.id]: {
+                  guesses: [...att.guesses, pick],
+                  solved,
+                  solvedAt: solved ? Date.now() : null,
+                },
               },
+              winnerName: s.winnerName || (solved ? bot.name : null),
             },
-            winnerName: s.winnerName || (solved ? bot.name : null),
-          },
-        };
-      });
+          };
+        },
+        true,
+        true
+      );
     }, 2400);
     return () => clearTimeout(timer);
   }, [isHost, st, room.players, updateRoom]);
@@ -118,37 +124,53 @@ export default function WordleDuelGame({
     setCurrentGuess('');
     const myName = room.players.find((p) => p.id === playerId)?.name || 'You';
     const solved = word === st.targetWord;
+    if (solved) {
+      playSfx('win');
+      recordWin();
+    } else {
+      playSfx('move');
+      if (mine.guesses.length === 5) recordGamePlayed();
+    }
 
-    updateRoom((prev) => {
-      const s = prev.state;
-      if (!s) return prev;
-      const cur = s.attempts[playerId] || { guesses: [], solved: false, solvedAt: null };
-      return {
-        ...prev,
-        state: {
-          ...s,
-          attempts: {
-            ...s.attempts,
-            [playerId]: {
-              guesses: [...cur.guesses, word],
-              solved,
-              solvedAt: solved ? Date.now() : null,
+    updateRoom(
+      (prev) => {
+        const s = prev.state;
+        if (!s) return prev;
+        const cur = s.attempts[playerId] || { guesses: [], solved: false, solvedAt: null };
+        return {
+          ...prev,
+          state: {
+            ...s,
+            attempts: {
+              ...s.attempts,
+              [playerId]: {
+                guesses: [...cur.guesses, word],
+                solved,
+                solvedAt: solved ? Date.now() : null,
+              },
             },
+            winnerName: s.winnerName || (solved ? myName : null),
           },
-          winnerName: s.winnerName || (solved ? myName : null),
-        },
-      };
-    });
+        };
+      },
+      true,
+      true
+    );
   }, [currentGuess, playerId, room.players, st, updateRoom]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         submitGuess();
       } else if (e.key === 'Backspace') {
+        playSfx('tick');
         setCurrentGuess((g) => g.slice(0, -1));
       } else if (/^[a-zA-Z]$/.test(e.key) && currentGuess.length < 5) {
+        playSfx('tick');
         setCurrentGuess((g) => g + e.key.toUpperCase());
       }
     };
@@ -182,7 +204,7 @@ export default function WordleDuelGame({
               <button
                 onClick={() => {
                   setCurrentGuess('');
-                  updateRoom((p) => ({ ...p, state: makeWordleState(p.players) }));
+                  updateRoom((p) => ({ ...p, state: makeWordleState(p.players) }), true, true);
                 }}
                 className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
               >

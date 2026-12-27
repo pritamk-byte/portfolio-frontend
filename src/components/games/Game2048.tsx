@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { RotateCcw, Trophy, Undo2, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import HowToPlayModal, { HowToPlayButton } from './HowToPlayModal';
+import { playSfx } from '@/lib/soundEffects';
+import { recordHighScoreStat } from '@/lib/gameStats';
 
 const GAME2048_HOW_TO = [
   {
@@ -143,8 +145,17 @@ export default function Game2048({ isActiveWindow = true }: { isActiveWindow?: b
         localStorage.setItem(BEST_SCORE_KEY, String(nextScore));
       }
 
-      if (withTile.some((row) => row.some((v) => v >= 2048))) setWon(true);
-      if (!canMove(withTile)) setGameOver(true);
+      if (withTile.some((row) => row.some((v) => v >= 2048))) {
+        setWon(true);
+        playSfx('win');
+        recordHighScoreStat('2048', nextScore);
+      } else if (!canMove(withTile)) {
+        setGameOver(true);
+        playSfx('lose');
+        recordHighScoreStat('2048', nextScore);
+      } else {
+        playSfx(totalGained > 0 ? 'move' : 'tick');
+      }
     },
     [grid, score, bestScore, gameOver]
   );
@@ -152,16 +163,19 @@ export default function Game2048({ isActiveWindow = true }: { isActiveWindow?: b
   useEffect(() => {
     if (!isActiveWindow) return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (e.key === 'ArrowLeft' || e.key === 'a') { e.preventDefault(); move('left'); }
-      else if (e.key === 'ArrowRight' || e.key === 'd') { e.preventDefault(); move('right'); }
-      else if (e.key === 'ArrowUp' || e.key === 'w') { e.preventDefault(); move('up'); }
-      else if (e.key === 'ArrowDown' || e.key === 's') { e.preventDefault(); move('down'); }
+      if (helpOpen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+      const kl = e.key.toLowerCase();
+      if (e.key === 'ArrowLeft' || kl === 'a') { e.preventDefault(); move('left'); }
+      else if (e.key === 'ArrowRight' || kl === 'd') { e.preventDefault(); move('right'); }
+      else if (e.key === 'ArrowUp' || kl === 'w') { e.preventDefault(); move('up'); }
+      else if (e.key === 'ArrowDown' || kl === 's') { e.preventDefault(); move('down'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isActiveWindow, move]);
+  }, [isActiveWindow, helpOpen, move]);
 
   const reset = () => {
     setGrid(initBoard());
