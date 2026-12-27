@@ -1,6 +1,6 @@
 import type { RoomSnapshot } from '@/lib/multiplayerRoom';
 
-export interface MultiplayerGameProps<TState = any> {
+export interface MultiplayerGameProps<TState = unknown> {
   room: RoomSnapshot<TState>;
   playerId: string;
   isHost: boolean;

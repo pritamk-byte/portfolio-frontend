@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import {
   Users, Plus, LogIn, Copy, Check, Bot, Play, HelpCircle, ArrowLeft,
   Gamepad2, Trash2, Sparkles
@@ -17,6 +17,7 @@ import { MULTIPLAYER_GAMES, getMultiplayerMeta } from '@/lib/multiplayerCatalog'
 import { useRoomChannel } from '@/lib/useRoomSync';
 import { notifyOS } from '@/lib/portfolioData';
 import HowToPlayModal from '@/components/games/HowToPlayModal';
+import type { MultiplayerGameProps } from './multiplayer/types';
 
 import ImpostorGame from './multiplayer/ImpostorGame';
 import BattlegroundCanvasGame from './multiplayer/BattlegroundCanvasGame';
@@ -105,8 +106,20 @@ function ActiveRoomView({
     }
   };
 
+  const renderTypedGame = <TState,>(
+    GameComponent: ComponentType<MultiplayerGameProps<TState>>,
+    baseProps: MultiplayerGameProps<unknown>
+  ) => {
+    const narrowedProps: MultiplayerGameProps<TState> = {
+      ...baseProps,
+      room: baseProps.room as RoomSnapshot<TState>,
+      updateRoom: baseProps.updateRoom as unknown as MultiplayerGameProps<TState>['updateRoom'],
+    };
+    return <GameComponent {...narrowedProps} />;
+  };
+
   const renderGame = () => {
-    const props = {
+    const props: MultiplayerGameProps<unknown> = {
       room,
       playerId,
       isHost,
@@ -118,25 +131,25 @@ function ActiveRoomView({
 
     switch (room.gameId) {
       case 'impostor':
-        return <ImpostorGame {...props} />;
+        return renderTypedGame(ImpostorGame, props);
       case 'battleground':
-        return <BattlegroundCanvasGame {...props} />;
+        return renderTypedGame(BattlegroundCanvasGame, props);
       case 'drift-racing':
-        return <DriftRacingCanvasGame {...props} />;
+        return renderTypedGame(DriftRacingCanvasGame, props);
       case 'tron-arena':
-        return <TronArenaCanvasGame {...props} />;
+        return renderTypedGame(TronArenaCanvasGame, props);
       case 'connect4':
-        return <ConnectFourGame {...props} />;
+        return renderTypedGame(ConnectFourGame, props);
       case 'dots-boxes':
-        return <DotsAndBoxesGame {...props} />;
+        return renderTypedGame(DotsAndBoxesGame, props);
       case 'battleship':
-        return <BattleshipGame {...props} />;
+        return renderTypedGame(BattleshipGame, props);
       case 'spy-words':
-        return <SpyWordsGame {...props} />;
+        return renderTypedGame(SpyWordsGame, props);
       case 'wordle-duel':
-        return <WordleDuelGame {...props} />;
+        return renderTypedGame(WordleDuelGame, props);
       case 'type-racer':
-        return <TypeRacerDuelGame {...props} />;
+        return renderTypedGame(TypeRacerDuelGame, props);
       default:
         return null;
     }
