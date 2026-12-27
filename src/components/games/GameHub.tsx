@@ -16,7 +16,7 @@ import {
 import { MULTIPLAYER_GAMES, getMultiplayerMeta } from '@/lib/multiplayerCatalog';
 import { useRoomChannel } from '@/lib/useRoomSync';
 import { notifyOS } from '@/lib/portfolioData';
-import HowToPlayModal from '../HowToPlayModal';
+import HowToPlayModal from '@/components/games/HowToPlayModal';
 
 import ImpostorGame from './multiplayer/ImpostorGame';
 import BattlegroundCanvasGame from './multiplayer/BattlegroundCanvasGame';
