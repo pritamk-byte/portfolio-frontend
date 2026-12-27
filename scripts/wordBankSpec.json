@@ -1,0 +1,390 @@
+{
+  "categoryHints": {
+    "Food": ["Kitchen", "Flavor", "Fresh", "Menu", "Savory", "Tasty", "Plate", "Recipe", "Dining", "Snack", "Warm", "Sweet"],
+    "Sports": ["Arena", "Team", "Match", "Coach", "Trophy", "Sprint", "Score", "League", "Court", "Field", "Medal", "Play"],
+    "Tech": ["Screen", "Digital", "Network", "Device", "Code", "Signal", "Cloud", "System", "Modern", "Smart", "Data", "Power"],
+    "Nature": ["Earth", "Outdoor", "Scenic", "Wild", "Horizon", "Weather", "Natural", "Forest", "Water", "Sky", "Peak", "Trail"],
+    "Animals": ["Wildlife", "Creature", "Habitat", "Wild", "Nature", "Speed", "Tracks", "Pack", "Coast", "Forest", "Wings", "Paws"],
+    "Places": ["City", "Visit", "Map", "Building", "Public", "Travel", "Landmark", "Street", "Crowd", "Ticket", "Entrance", "Tour"],
+    "Objects": ["Useful", "Handy", "Craft", "Material", "Daily", "Portable", "Shelf", "Design", "Smooth", "Handle", "Indoor", "Carry"],
+    "Music": ["Rhythm", "Stage", "Sound", "Melody", "Band", "Concert", "Listen", "Beat", "Tone", "Acoustic", "Studio", "Note"],
+    "Movies": ["Cinema", "Screen", "Director", "Plot", "Theater", "Story", "Cast", "Genre", "Scene", "Popcorn", "Drama", "Show"],
+    "Everyday Life": ["Routine", "Travel", "Daily", "Morning", "Work", "Commute", "Street", "People", "Schedule", "Bag", "Local", "Motion"]
+  },
+  "codenamesSingles": {
+    "Food": [
+      "Coffee", "Espresso", "Latte", "Tea", "Matcha", "Juice", "Smoothie", "Lemonade", "Milkshake", "Cocoa",
+      "Pizza", "Pasta", "Lasagna", "Ravioli", "Risotto", "Noodles", "Ramen", "Sushi", "Taco", "Burrito",
+      "Nachos", "Burger", "Sandwich", "Salad", "Soup", "Stew", "Curry", "Kebab", "Falafel", "Hummus",
+      "Bread", "Bagel", "Croissant", "Brioche", "Muffin", "Cupcake", "Cake", "Brownie", "Cookie", "Donut",
+      "Waffle", "Pancake", "Omelet", "Toast", "Biscuit", "Scone", "Pretzel", "Popcorn", "Granola", "Oatmeal",
+      "Yogurt", "Gelato", "Sorbet", "Pudding", "Custard", "Tiramisu", "Cheesecake", "Chocolate", "Caramel", "Vanilla",
+      "Honey", "Maple", "Butter", "Cheese", "Cheddar", "Mozzarella", "Parmesan", "Paneer", "Tofu", "Salmon",
+      "Apple", "Banana", "Mango", "Orange", "Lemon", "Lime", "Peach", "Pear", "Plum", "Cherry",
+      "Grape", "Melon", "Watermelon", "Pineapple", "Coconut", "Papaya", "Kiwi", "Avocado", "Tomato", "Potato",
+      "Carrot", "Onion", "Garlic", "Ginger", "Spinach", "Broccoli", "Pepper", "Olive", "Cucumber", "Pumpkin",
+      "Almond", "Cashew", "Walnut", "Pecan", "Peanut", "Hazelnut", "Pistachio", "Cinnamon", "Nutmeg", "Basil",
+      "Oregano", "Cilantro", "Mint", "Saffron", "Turmeric", "Mustard", "Ketchup", "Salsa", "Pickle", "Chutney"
+    ],
+    "Animals": [
+      "Lion", "Tiger", "Leopard", "Jaguar", "Cheetah", "Panther", "Cougar", "Lynx", "Wolf", "Fox",
+      "Bear", "Panda", "Koala", "Kangaroo", "Elephant", "Rhino", "Hippo", "Giraffe", "Zebra", "Gazelle",
+      "Camel", "Llama", "Alpaca", "Moose", "Deer", "Bison", "Buffalo", "Horse", "Zebra", "Donkey",
+      "Monkey", "Gorilla", "Chimpanzee", "Orangutan", "Lemur", "Sloth", "Otter", "Beaver", "Badger", "Raccoon",
+      "Squirrel", "Chipmunk", "Hedgehog", "Rabbit", "Hare", "Dolphin", "Whale", "Orca", "Shark", "Stingray",
+      "Octopus", "Squid", "Jellyfish", "Lobster", "Crab", "Shrimp", "Starfish", "Seahorse", "Walrus", "Seal",
+      "Penguin", "Puffin", "Flamingo", "Pelican", "Swan", "Eagle", "Falcon", "Hawk", "Owl", "Raven",
+      "Crow", "Sparrow", "Robin", "Parrot", "Toucan", "Peacock", "Ostrich", "Turtle", "Tortoise", "Iguana",
+      "Chameleon", "Gecko", "Cobra", "Python", "Viper", "Alligator", "Crocodile", "Frog", "Toad", "Salamander",
+      "Butterfly", "Monarch", "Dragonfly", "Firefly", "Honeybee", "Beetle", "Ladybug", "Cricket", "Grasshopper", "Scorpion"
+    ],
+    "Nature": [
+      "Ocean", "Sea", "River", "Stream", "Creek", "Waterfall", "Lake", "Pond", "Lagoon", "Bay",
+      "Cove", "Harbor", "Fjord", "Glacier", "Iceberg", "Mountain", "Volcano", "Summit", "Peak", "Ridge",
+      "Cliff", "Canyon", "Valley", "Gorge", "Plateau", "Mesa", "Dune", "Desert", "Oasis", "Forest",
+      "Jungle", "Woodland", "Meadow", "Prairie", "Savanna", "Tundra", "Swamp", "Marsh", "Island", "Archipelago",
+      "Peninsula", "Reef", "Atoll", "Beach", "Coast", "Shore", "Cavern", "Cave", "Geyser", "Spring",
+      "Sunrise", "Sunset", "Twilight", "Dawn", "Dusk", "Rainbow", "Aurora", "Cloud", "Thunder", "Lightning",
+      "Hurricane", "Tornado", "Blizzard", "Monsoon", "Cyclone", "Breeze", "Gale", "Mist", "Fog", "Frost",
+      "Dew", "Hail", "Snowflake", "Pebble", "Boulder", "Granite", "Marble", "Slate", "Quartz", "Crystal",
+      "Amber", "Fossil", "Emerald", "Sapphire", "Ruby", "Diamond", "Topaz", "Opal", "Jade", "Pearl",
+      "Planet", "Moon", "Comet", "Asteroid", "Meteor", "Nebula", "Galaxy", "Orbit", "Eclipse", "Solstice",
+      "Equinox", "Horizon", "Zenith", "Gravity", "Magnet", "Tide", "Current", "Wave", "Ripple", "Sequoia",
+      "Redwood", "Oak", "Maple", "Cedar", "Pine", "Birch", "Willow", "Bamboo", "Cactus", "Fern",
+      "Moss", "Lotus", "Lily", "Orchid", "Tulip", "Daisy", "Rose", "Sunflower", "Lavender", "Jasmine"
+    ],
+    "Tech": [
+      "Laptop", "Desktop", "Tablet", "Smartphone", "Keyboard", "Mouse", "Monitor", "Trackpad", "Webcam", "Microphone",
+      "Headphones", "Speaker", "Router", "Modem", "Server", "Database", "Firewall", "Cloud", "Cluster", "Container",
+      "Terminal", "Console", "Compiler", "Debugger", "Interpreter", "Algorithm", "Recursion", "Function", "Variable", "Array",
+      "Matrix", "Graph", "Tree", "Stack", "Queue", "Buffer", "Cache", "Cookie", "Session", "Token",
+      "Password", "Cipher", "Encryption", "Protocol", "Packet", "Bandwidth", "Latency", "Throughput", "Socket", "Webhook",
+      "Pipeline", "Workflow", "Repository", "Commit", "Branch", "Snapshot", "Backup", "Kernel", "Thread", "Process",
+      "Memory", "Storage", "Pixel", "Vector", "Shader", "Texture", "Canvas", "Sprite", "Polygon", "Raytrace",
+      "Satellite", "Radar", "Sonar", "Antenna", "Beacon", "Sensor", "Actuator", "Drone", "Robotics", "Circuit",
+      "Resistor", "Capacitor", "Transistor", "Silicon", "Microchip", "Battery", "Charger", "Adapter", "Joystick", "Gamepad"
+    ],
+    "Sports": [
+      "Cricket", "Baseball", "Soccer", "Football", "Rugby", "Basketball", "Volleyball", "Tennis", "Badminton", "Squash",
+      "Golf", "Hockey", "Lacrosse", "Polo", "Archery", "Fencing", "Boxing", "Wrestling", "Karate", "Judo",
+      "Surfing", "Skateboard", "Snowboard", "Skiing", "Cycling", "Rowing", "Kayaking", "Sailing", "Diving", "Swimming",
+      "Sprint", "Marathon", "Hurdles", "Relay", "Triathlon", "Decathlon", "Gymnastics", "Bowling", "Billiards", "Darts",
+      "Chess", "Checkers", "Monopoly", "Scrabble", "Sudoku", "Crossword", "Domino", "Mahjong", "Poker", "Bridge",
+      "Stadium", "Arena", "Court", "Track", "Rink", "Pitch", "Goalpost", "Racket", "Paddle", "Helmet",
+      "Jersey", "Trophy", "Medal", "Podium", "Whistle", "Scoreboard", "Penalty", "Overtime", "Playoff", "Champion"
+    ],
+    "Places": [
+      "Airport", "Harbor", "Station", "Terminal", "Subway", "Bridge", "Tunnel", "Highway", "Boulevard", "Alley",
+      "Plaza", "Square", "Fountain", "Market", "Bazaar", "Bakery", "Cafe", "Bistro", "Diner", "Restaurant",
+      "Hotel", "Resort", "Hostel", "Cabin", "Chalet", "Castle", "Palace", "Fortress", "Citadel", "Tower",
+      "Lighthouse", "Observatory", "Museum", "Gallery", "Library", "Bookstore", "Theater", "Cinema", "Concert", "Auditorium",
+      "Campus", "University", "Academy", "Studio", "Workshop", "Factory", "Warehouse", "Greenhouse", "Aquarium", "Zoo",
+      "Botanical", "Orchard", "Vineyard", "Ranch", "Farmhouse", "Barn", "Windmill", "Temple", "Cathedral", "Chapel",
+      "Monastery", "Pyramid", "Colosseum", "Monument", "Embassy", "Courthouse", "Hospital", "Clinic", "Pharmacy", "Pavilion",
+      "London", "Paris", "Tokyo", "Kyoto", "Rome", "Venice", "Berlin", "Madrid", "Lisbon", "Vienna",
+      "Prague", "Athens", "Cairo", "Nairobi", "Sydney", "Melbourne", "Toronto", "Montreal", "Seattle", "Boston",
+      "Chicago", "Austin", "Denver", "Mumbai", "Bengaluru", "Jaipur", "Seoul", "Singapore", "Bangkok", "Zurich"
+    ],
+    "Objects": [
+      "Backpack", "Suitcase", "Briefcase", "Satchel", "Wallet", "Purse", "Umbrella", "Raincoat", "Jacket", "Sweater",
+      "Hoodie", "Cardigan", "Blazer", "Scarf", "Gloves", "Mittens", "Beanie", "Helmet", "Sunglasses", "Goggles",
+      "Watch", "Chronometer", "Clock", "Hourglass", "Compass", "Map", "Atlas", "Globe", "Telescope", "Binoculars",
+      "Microscope", "Magnifier", "Lantern", "Flashlight", "Candle", "Chandelier", "Lamp", "Mirror", "Frame", "Pillow",
+      "Cushion", "Blanket", "Quilt", "Curtain", "Carpet", "Couch", "Armchair", "Recliner", "Bookshelf", "Cabinet",
+      "Drawer", "Wardrobe", "Desk", "Table", "Stool", "Bench", "Kettle", "Teapot", "Espresso", "Pitcher",
+      "Mug", "Tumbler", "Goblet", "Thermos", "Bottle", "Blender", "Toaster", "Mixer", "Grinder", "Skillet",
+      "Spatula", "Whisk", "Ladle", "Strainer", "Apron", "Notebook", "Journal", "Diary", "Binder", "Folder",
+      "Clipboard", "Pencil", "Fountain", "Marker", "Crayon", "Eraser", "Ruler", "Stapler", "Paperclip", "Envelope",
+      "Postcard", "Stamp", "Bookmark", "Keychain", "Padlock", "Hammer", "Mallet", "Wrench", "Pliers", "Screwdriver",
+      "Chisel", "Drill", "Ladder", "Bucket", "Basket", "Wheelbarrow", "Anchor", "Rope", "Pulley", "Magnet"
+    ],
+    "Music": [
+      "Guitar", "Ukulele", "Banjo", "Mandolin", "Violin", "Viola", "Cello", "Harp", "Piano", "Accordion",
+      "Clarinet", "Oboe", "Bassoon", "Saxophone", "Trumpet", "Trombone", "Tuba", "Flute", "Piccolo", "Harmonica",
+      "Xylophone", "Marimba", "Tambourine", "Cymbal", "Snare", "Drum", "Metronome", "Chorus", "Melody", "Harmony",
+      "Rhythm", "Tempo", "Cadence", "Octave", "Chord", "Ballad", "Sonata", "Symphony", "Concerto", "Opera",
+      "Jazz", "Blues", "Reggae", "Salsa", "Tango", "Waltz", "Acoustic", "Encore", "Soloist", "Quartet",
+      "Cinema", "Trailer", "Sequel", "Prequel", "Script", "Screenplay", "Director", "Producer", "Stunt", "Cameo",
+      "Soundtrack", "Score", "Storyboard", "Animation", "Cartoon", "Documentary", "Mystery", "Thriller", "Comedy", "Fantasy"
+    ],
+    "Everyday Life": [
+      "Morning", "Commute", "Schedule", "Calendar", "Meeting", "Project", "Deadline", "Budget", "Invoice", "Receipt",
+      "Ticket", "Passport", "Visa", "Luggage", "Departure", "Arrival", "Lounge", "Lobby", "Elevator", "Escalator",
+      "Balcony", "Patio", "Terrace", "Attic", "Basement", "Garage", "Driveway", "Mailbox", "Doorbell", "Porch",
+      "Chef", "Baker", "Barista", "Waiter", "Pilot", "Captain", "Navigator", "Architect", "Engineer", "Designer",
+      "Artist", "Sculptor", "Painter", "Author", "Journalist", "Editor", "Librarian", "Curator", "Teacher", "Mentor",
+      "Doctor", "Surgeon", "Pharmacist", "Paramedic", "Firefighter", "Detective", "Scientist", "Botanist", "Astronomer", "Geologist"
+    ]
+  },
+  "impostorDirectPairs": [
+    { "category": "Food", "pairs": [
+      ["Coffee", "Tea"], ["Espresso", "Latte"], ["Pizza", "Burger"], ["Taco", "Burrito"], ["Sushi", "Ramen"],
+      ["Pancake", "Waffle"], ["Donut", "Bagel"], ["Croissant", "Brioche"], ["Brownie", "Cookie"], ["Gelato", "Sorbet"],
+      ["Lemonade", "Limeade"], ["Pretzel", "Popcorn"], ["Oatmeal", "Granola"], ["Yogurt", "Pudding"], ["Nachos", "Quesadilla"],
+      ["Lasagna", "Ravioli"], ["Biscuit", "Scone"], ["Cheesecake", "Tiramisu"], ["Curry", "Stew"], ["Kebab", "Falafel"],
+      ["Noodles", "Dumplings"], ["Chutney", "Salsa"], ["Almond", "Cashew"], ["Walnut", "Pecan"], ["Peanut", "Hazelnut"],
+      ["Honey", "Maple Syrup"], ["Butter", "Margarine"], ["Ketchup", "Mustard"], ["Cinnamon", "Nutmeg"], ["Basil", "Oregano"],
+      ["Ginger", "Turmeric"], ["Broccoli", "Cauliflower"], ["Spinach", "Kale"], ["Carrot", "Radish"], ["Potato", "Sweet Potato"],
+      ["Onion", "Garlic"], ["Mango", "Papaya"], ["Peach", "Nectarine"], ["Plum", "Apricot"], ["Cherry", "Strawberry"],
+      ["Watermelon", "Cantaloupe"], ["Coconut", "Pineapple"], ["Apple", "Pear"], ["Butter Naan", "Roti"], ["Masala Chai", "Filter Coffee"]
+    ]},
+    { "category": "Sports", "pairs": [
+      ["Cricket", "Baseball"], ["Soccer", "Rugby"], ["Tennis", "Badminton"], ["Basketball", "Volleyball"], ["Hockey", "Lacrosse"],
+      ["Golf", "Polo"], ["Boxing", "Wrestling"], ["Karate", "Judo"], ["Surfing", "Skateboarding"], ["Skiing", "Snowboarding"],
+      ["Rowing", "Kayaking"], ["Cycling", "Skating"], ["Sprint", "Marathon"], ["Archery", "Fencing"], ["Bowling", "Billiards"],
+      ["Chess", "Checkers"], ["Monopoly", "Scrabble"], ["Sudoku", "Crossword"], ["Dominoes", "Mahjong"], ["Darts", "Foosball"],
+      ["Gymnastics", "Diving"], ["Rock Climbing", "Bouldering"], ["Triathlon", "Decathlon"], ["Trophy", "Medal"], ["Referee", "Umpire"]
+    ]},
+    { "category": "Tech", "pairs": [
+      ["Python", "JavaScript"], ["Java", "Kotlin"], ["React", "Angular"], ["Linux", "macOS"], ["Docker", "Kubernetes"],
+      ["GitHub", "GitLab"], ["Laptop", "Desktop"], ["Tablet", "Smartphone"], ["Keyboard", "Mouse"], ["Monitor", "Projector"],
+      ["Router", "Modem"], ["Server", "Database"], ["Cache", "Cookie"], ["Compiler", "Interpreter"], ["Frontend", "Backend"],
+      ["Bluetooth", "WiFi"], ["Satellite", "Radar"], ["Battery", "Charger"], ["Microphone", "Webcam"], ["Headphones", "Earbuds"],
+      ["Printer", "Scanner"], ["Joystick", "Gamepad"], ["Pixel", "Vector"], ["Firewall", "Antivirus"], ["Terminal", "Console"]
+    ]},
+    { "category": "Nature", "pairs": [
+      ["Ocean", "Lake"], ["River", "Stream"], ["Waterfall", "Geyser"], ["Mountain", "Volcano"], ["Canyon", "Valley"],
+      ["Desert", "Tundra"], ["Forest", "Jungle"], ["Meadow", "Prairie"], ["Island", "Peninsula"], ["Glacier", "Iceberg"],
+      ["Cave", "Cavern"], ["Sunrise", "Sunset"], ["Rainbow", "Aurora"], ["Thunder", "Lightning"], ["Tornado", "Hurricane"],
+      ["Blizzard", "Hailstorm"], ["Breeze", "Gale"], ["Drizzle", "Mist"], ["Comet", "Asteroid"], ["Planet", "Moon"],
+      ["Nebula", "Galaxy"], ["Orbit", "Gravity"], ["Telescope", "Observatory"], ["Equinox", "Solstice"], ["Fossil", "Amber"],
+      ["Crystal", "Quartz"], ["Marble", "Granite"], ["Moss", "Fern"], ["Cactus", "Succulent"], ["Rose", "Tulip"]
+    ]},
+    { "category": "Animals", "pairs": [
+      ["Lion", "Tiger"], ["Leopard", "Jaguar"], ["Cheetah", "Panther"], ["Wolf", "Fox"], ["Bear", "Panda"],
+      ["Eagle", "Hawk"], ["Falcon", "Owl"], ["Sparrow", "Robin"], ["Penguin", "Puffin"], ["Dolphin", "Whale"],
+      ["Shark", "Stingray"], ["Octopus", "Squid"], ["Crab", "Lobster"], ["Turtle", "Tortoise"], ["Frog", "Toad"],
+      ["Crocodile", "Alligator"], ["Cobra", "Viper"], ["Camel", "Llama"], ["Zebra", "Giraffe"], ["Elephant", "Rhino"],
+      ["Hippo", "Walrus"], ["Kangaroo", "Koala"], ["Monkey", "Chimpanzee"], ["Gorilla", "Orangutan"], ["Deer", "Moose"],
+      ["Rabbit", "Hare"], ["Squirrel", "Chipmunk"], ["Beaver", "Otter"], ["Honeybee", "Wasp"], ["Butterfly", "Moth"],
+      ["Flamingo", "Swan"], ["Peacock", "Parrot"]
+    ]},
+    { "category": "Places", "pairs": [
+      ["Airport", "Harbor"], ["Train Station", "Bus Terminal"], ["Museum", "Art Gallery"], ["Library", "Bookstore"], ["Bakery", "Cafe"],
+      ["Restaurant", "Bistro"], ["Hotel", "Resort"], ["Castle", "Palace"], ["Temple", "Cathedral"], ["Stadium", "Arena"],
+      ["Theater", "Cinema"], ["Hospital", "Clinic"], ["Pharmacy", "Dispensary"], ["Aquarium", "Zoo"], ["Pyramid", "Colosseum"],
+      ["Lighthouse", "Watchtower"], ["Bridge", "Tunnel"], ["Subway", "Tramway"], ["University", "College"], ["Laboratory", "Observatory"],
+      ["London", "Paris"], ["Tokyo", "Kyoto"], ["Rome", "Venice"], ["Mumbai", "Delhi"], ["New York", "Chicago"]
+    ]},
+    { "category": "Music", "pairs": [
+      ["Guitar", "Violin"], ["Piano", "Keyboard"], ["Drums", "Percussion"], ["Flute", "Clarinet"], ["Trumpet", "Trombone"],
+      ["Saxophone", "Oboe"], ["Harp", "Banjo"], ["Choir", "Orchestra"], ["Opera", "Ballet"], ["Jazz", "Blues"],
+      ["Symphony", "Sonata"], ["Sketch", "Painting"], ["Sculpture", "Pottery"], ["Origami", "Calligraphy"], ["Portrait", "Landscape"]
+    ]},
+    { "category": "Movies", "pairs": [
+      ["Comedy", "Satire"], ["Thriller", "Mystery"], ["Fantasy", "SciFi"], ["Documentary", "Biography"], ["Trailer", "Poster"],
+      ["Sequel", "Prequel"], ["Soundtrack", "Score"], ["Director", "Producer"], ["Animation", "Cartoon"], ["Episode", "Chapter"]
+    ]},
+    { "category": "Objects", "pairs": [
+      ["Backpack", "Suitcase"], ["Umbrella", "Raincoat"], ["Sunglasses", "Goggles"], ["Watch", "Clock"], ["Mirror", "Picture Frame"],
+      ["Pillow", "Cushion"], ["Blanket", "Quilt"], ["Candle", "Lantern"], ["Flashlight", "Beacon"], ["Compass", "Map"],
+      ["Scissors", "Knife"], ["Hammer", "Mallet"], ["Wrench", "Pliers"], ["Screwdriver", "Drill"], ["Bucket", "Basket"],
+      ["Kettle", "Teapot"], ["Blender", "Mixer"], ["Toaster", "Oven"], ["Fridge", "Freezer"], ["Couch", "Armchair"],
+      ["Notebook", "Journal"], ["Pencil", "Crayon"], ["Stapler", "Paperclip"], ["Envelope", "Postcard"], ["Key", "Padlock"],
+      ["Telescope", "Binoculars"], ["Lantern", "Torch"], ["Brush", "Comb"], ["Soap", "Shampoo"], ["Towel", "Bathrobe"]
+    ]},
+    { "category": "Everyday Life", "pairs": [
+      ["Passport", "Boarding Pass"], ["Ticket", "Receipt"], ["Elevator", "Escalator"], ["Balcony", "Patio"], ["Attic", "Basement"],
+      ["Sunrise", "Morning"], ["Homework", "Assignment"], ["Alarm", "Reminder"], ["Weekend", "Holiday"], ["Breakfast", "Brunch"],
+      ["Chef", "Baker"], ["Pilot", "Captain"], ["Architect", "Engineer"], ["Doctor", "Nurse"], ["Teacher", "Professor"]
+    ]}
+  ],
+  "domainGroups": [
+    {
+      "category": "Food",
+      "modifiers": [
+        ["Strawberry", "Blueberry"], ["Chocolate", "Vanilla"], ["Lemon", "Orange"], ["Cinnamon", "Nutmeg"],
+        ["Almond", "Hazelnut"], ["Caramel", "Toffee"], ["Apple", "Peach"], ["Cherry", "Raspberry"],
+        ["Banana", "Coconut"], ["Honey", "Maple"], ["Pumpkin", "Carrot"], ["Pistachio", "Walnut"],
+        ["Mango", "Pineapple"], ["Peanut", "Pecan"], ["Mint", "Ginger"], ["Butter", "Cream"],
+        ["Matcha", "Mocha"], ["Butterscotch", "Fudge"], ["Blueberry", "Blackberry"], ["Apricot", "Plum"]
+      ],
+      "bases": [
+        "Cake", "Cupcake", "Muffin", "Pie", "Tart", "Cookie", "Brownie", "Donut", "Waffle", "Pancake",
+        "Gelato", "Pudding", "Cheesecake", "Eclair", "Scone", "Croissant", "Macaron", "Sorbet", "Mousse", "Parfait",
+        "Custard", "Strudel", "Truffle", "Cobbler", "Crisp"
+      ]
+    },
+    {
+      "category": "Food",
+      "modifiers": [
+        ["Garlic", "Herb"], ["Roasted", "Grilled"], ["Crispy", "Steamed"], ["Spicy", "Mild"],
+        ["Smoked", "Peppered"], ["Tomato", "Basil"], ["Chili", "Lime"], ["Sesame", "Soy"],
+        ["Cheddar", "Swiss"], ["Truffle", "Mushroom"], ["Spinach", "Ricotta"], ["Pepperoni", "Sausage"],
+        ["Mediterranean", "Greek"], ["Thai", "Vietnamese"], ["Mexican", "Spanish"], ["Indian", "Moroccan"],
+        ["Italian", "French"], ["Japanese", "Korean"], ["BBQ", "Teriyaki"], ["Herb", "Pesto"]
+      ],
+      "bases": [
+        "Noodles", "Ramen", "Pasta", "Risotto", "Pizza", "Taco", "Burrito", "Burger", "Sandwich", "Salad",
+        "Soup", "Stew", "Curry", "Kebab", "Dumpling", "Omelet", "Pretzel", "Biscuit", "Cracker", "Toast",
+        "Bagel", "Wrap", "Bowl", "Skewer", "Flatbread"
+      ]
+    },
+    {
+      "category": "Food",
+      "modifiers": [
+        ["Hot", "Iced"], ["Green", "Black"], ["Oat", "Almond"], ["Sparkling", "Still"],
+        ["Chai", "Herbal"], ["Citrus", "Berry"], ["Sweet", "Tangy"], ["Fresh", "Chilled"],
+        ["Tropical", "Classic"], ["Double", "Single"], ["Organic", "Artisan"], ["Decaf", "Roast"],
+        ["Hibiscus", "Jasmine"], ["Ginger", "Turmeric"], ["Peach", "Guava"], ["Lime", "Yuzu"]
+      ],
+      "bases": [
+        "Latte", "Espresso", "Cappuccino", "Smoothie", "Milkshake", "Lemonade", "Soda", "Juice", "Punch", "Spritz",
+        "Tonic", "Cocoa", "Frappe", "Brew", "Shake", "Cooler", "Refresher", "Float", "Macchiato", "Americano"
+      ]
+    },
+    {
+      "category": "Animals",
+      "modifiers": [
+        ["Arctic", "Desert"], ["Bengal", "Siberian"], ["Mountain", "Forest"], ["River", "Ocean"],
+        ["Snow", "Shadow"], ["Golden", "Silver"], ["Giant", "Pygmy"], ["Coastal", "Island"],
+        ["Red", "Gray"], ["Spotted", "Striped"], ["Crowned", "Masked"], ["Highland", "Lowland"],
+        ["Emperor", "Royal"], ["Painted", "Horned"], ["Flying", "Swimming"], ["Crested", "Plumed"]
+      ],
+      "bases": [
+        "Fox", "Wolf", "Bear", "Tiger", "Owl", "Eagle", "Falcon", "Hawk", "Turtle", "Otter",
+        "Seal", "Whale", "Shark", "Crab", "Frog", "Lizard", "Heron", "Crane", "Swan", "Badger",
+        "Rabbit", "Monkey", "Deer", "Panther", "Lynx", "Stork", "Puffin", "Pelican"
+      ]
+    },
+    {
+      "category": "Nature",
+      "modifiers": [
+        ["Solar", "Lunar"], ["Northern", "Southern"], ["Dawn", "Dusk"], ["Spring", "Autumn"],
+        ["Summer", "Winter"], ["Coral", "Kelp"], ["Crystal", "Granite"], ["Alpine", "Coastal"],
+        ["Tropical", "Boreal"], ["Deep", "Shallow"], ["Misty", "Clear"], ["Golden", "Crimson"],
+        ["Ancient", "Hidden"], ["Silent", "Wild"], ["Frozen", "Volcanic"], ["Emerald", "Sapphire"]
+      ],
+      "bases": [
+        "Peak", "Ridge", "Valley", "Canyon", "Lagoon", "Reef", "Island", "Glacier", "Meadow", "Forest",
+        "Horizon", "Eclipse", "Aurora", "Comet", "Nebula", "Breeze", "Storm", "Tide", "River", "Stream",
+        "Waterfall", "Crater", "Cavern", "Dune", "Fjord", "Glade", "Cliff", "Springs"
+      ]
+    },
+    {
+      "category": "Tech",
+      "modifiers": [
+        ["Wireless", "Wired"], ["Cloud", "Local"], ["Mobile", "Desktop"], ["Digital", "Analog"],
+        ["Laser", "Optical"], ["Smart", "Classic"], ["Ultra", "Mini"], ["Solar", "Battery"],
+        ["Dual", "Quad"], ["Touch", "Voice"], ["Turbo", "Compact"], ["Nano", "Micro"],
+        ["Virtual", "Remote"], ["Solid", "Flash"], ["Quantum", "Neural"], ["Portable", "Studio"],
+        ["Magnetic", "Mechanical"], ["RGB", "Matte"]
+      ],
+      "bases": [
+        "Keyboard", "Mouse", "Monitor", "Screen", "Camera", "Speaker", "Headset", "Printer", "Scanner", "Router",
+        "Modem", "Server", "Drive", "Chip", "Sensor", "Drone", "Display", "Charger", "Tablet", "Console",
+        "Relay", "Beacon", "Module", "Microphone", "Projector", "Trackpad", "Dock", "Adapter"
+      ]
+    },
+    {
+      "category": "Tech",
+      "modifiers": [
+        ["Async", "Sync"], ["Static", "Dynamic"], ["Public", "Private"], ["Primary", "Replica"],
+        ["Global", "Scoped"], ["Cached", "Indexed"], ["Binary", "Linear"], ["Stream", "Batch"],
+        ["Graph", "Matrix"], ["Parallel", "Serial"], ["Client", "Broker"], ["Strict", "Lazy"],
+        ["Atomic", "Lockfree"], ["Reactive", "Event"]
+      ],
+      "bases": [
+        "Worker", "Cache", "Buffer", "Socket", "Stream", "Pipeline", "Branch", "Cluster", "Packet", "Payload",
+        "Kernel", "Script", "Parser", "Query", "Cursor", "Ledger", "Thread", "Token", "Schema", "Index",
+        "Queue", "Stack", "Proxy", "Gateway"
+      ]
+    },
+    {
+      "category": "Sports",
+      "modifiers": [
+        ["Indoor", "Outdoor"], ["Pro", "Amateur"], ["Beach", "Court"], ["Ice", "Field"],
+        ["Table", "Lawn"], ["Track", "Road"], ["Speed", "Endurance"], ["Team", "Solo"],
+        ["Winter", "Summer"], ["Heavy", "Feather"], ["Youth", "Varsity"], ["Championship", "Friendly"],
+        ["Freestyle", "Classic"], ["Sprint", "Relay"]
+      ],
+      "bases": [
+        "Tennis", "Hockey", "Volleyball", "Racket", "Helmet", "Jersey", "Trophy", "Medal", "Glove", "Whistle",
+        "Stadium", "Arena", "Hurdle", "Vault", "Archery", "Fencing", "Rowing", "Skating", "Boxing", "Bowling",
+        "Cycling", "Surfing", "Diving", "Skiing", "Match", "League"
+      ]
+    },
+    {
+      "category": "Places",
+      "modifiers": [
+        ["Grand", "Royal"], ["Old", "Modern"], ["Central", "Westside"], ["Harbor", "Hilltop"],
+        ["Market", "Town"], ["Civic", "National"], ["Stone", "Brick"], ["Glass", "Marble"],
+        ["Sunny", "Quiet"], ["East", "North"], ["Upper", "Lower"], ["Oakwood", "Cedar"],
+        ["Riverside", "Lakeside"], ["Silver", "Copper"]
+      ],
+      "bases": [
+        "Museum", "Library", "Theater", "Cinema", "Gallery", "Plaza", "Station", "Terminal", "Harbor", "Bridge",
+        "Castle", "Palace", "Temple", "Garden", "Park", "Tower", "Hotel", "Bakery", "Cafe", "Bistro",
+        "Campus", "Arcade", "Chapel", "Observatory", "Pavilion", "Courtyard"
+      ]
+    },
+    {
+      "category": "Music",
+      "modifiers": [
+        ["Acoustic", "Electric"], ["Classic", "Modern"], ["Jazz", "Blues"], ["Bass", "Treble"],
+        ["Solo", "Choir"], ["Brass", "Woodwind"], ["Folk", "Rock"], ["Indie", "Symphonic"],
+        ["Live", "Studio"], ["Bright", "Mellow"], ["Grand", "Chamber"], ["Baroque", "Romantic"],
+        ["Ambient", "Synth"], ["Vintage", "Digital"]
+      ],
+      "bases": [
+        "Guitar", "Piano", "Violin", "Drums", "Flute", "Trumpet", "Cello", "Harp", "Banjo", "Chime",
+        "Chorus", "Melody", "Tempo", "Ballad", "Sonata", "Opera", "Ballet", "Concert", "Quartet", "Overture",
+        "Harmonica", "Ukulele", "Mandolin", "Clarinet"
+      ]
+    },
+    {
+      "category": "Movies",
+      "modifiers": [
+        ["Action", "Mystery"], ["Comedy", "Drama"], ["Fantasy", "Historical"], ["Animated", "Live"],
+        ["Silent", "Musical"], ["Feature", "Short"], ["Classic", "Cult"], ["Noir", "Adventure"],
+        ["Family", "Heroic"], ["Space", "Time"], ["Midnight", "Matinee"], ["Summer", "Holiday"],
+        ["Detective", "Spy"], ["Documentary", "Biographical"]
+      ],
+      "bases": [
+        "Film", "Cinema", "Trailer", "Poster", "Sequel", "Prequel", "Scene", "Script", "Soundtrack", "Score",
+        "Director", "Hero", "Villain", "Trilogy", "Series", "Premiere", "Festival", "Award", "Audition", "Rehearsal"
+      ]
+    },
+    {
+      "category": "Objects",
+      "modifiers": [
+        ["Leather", "Canvas"], ["Steel", "Brass"], ["Wood", "Bamboo"], ["Glass", "Ceramic"],
+        ["Cotton", "Linen"], ["Wool", "Silk"], ["Pocket", "Travel"], ["Desk", "Floor"],
+        ["Spiral", "Hardcover"], ["Fountain", "Ballpoint"], ["Folding", "Solid"], ["Copper", "Chrome"],
+        ["Velvet", "Woven"], ["Matte", "Glossy"], ["Brass", "Iron"], ["Denim", "Suede"]
+      ],
+      "bases": [
+        "Backpack", "Wallet", "Jacket", "Sweater", "Scarf", "Boots", "Lamp", "Lantern", "Mirror", "Pillow",
+        "Blanket", "Kettle", "Teapot", "Mug", "Tumbler", "Notebook", "Journal", "Pencil", "Brush", "Scissors",
+        "Hammer", "Wrench", "Compass", "Clock", "Frame", "Umbrella", "Briefcase", "Thermos"
+      ]
+    },
+    {
+      "category": "Everyday Life",
+      "modifiers": [
+        ["Express", "Local"], ["Cargo", "Cruise"], ["Night", "Morning"], ["City", "Suburban"],
+        ["Street", "Aerial"], ["Master", "Junior"], ["Chief", "Lead"], ["Marine", "Field"],
+        ["Vintage", "Hybrid"], ["Double", "Single"], ["Cross", "Long"], ["First", "Economy"],
+        ["Scenic", "Metro"], ["Coastal", "Alpine"]
+      ],
+      "bases": [
+        "Train", "Subway", "Ferry", "Yacht", "Glider", "Chopper", "Scooter", "Bicycle", "Sedan", "Coupe",
+        "Camper", "Shuttle", "Vessel", "Caravan", "Chef", "Pilot", "Captain", "Ranger", "Scout", "Baker",
+        "Tailor", "Mason", "Weaver", "Potter", "Ticket", "Passport"
+      ]
+    },
+    {
+      "category": "Everyday Life",
+      "modifiers": [
+        ["Autumn", "Spring"], ["Winter", "Summer"], ["Sunrise", "Evening"], ["Weekday", "Weekend"],
+        ["Monthly", "Weekly"], ["Office", "Home"], ["School", "College"], ["Family", "Community"],
+        ["Local", "Neighborhood"], ["Outdoor", "Indoor"], ["Morning", "Afternoon"], ["Front", "Back"]
+      ],
+      "bases": [
+        "Commute", "Schedule", "Routine", "Walk", "Picnic", "Trip", "Errand", "Meeting", "Project", "Lunch",
+        "Dinner", "Breakfast", "Holiday", "Parade", "Carnival", "Fair", "Market", "Yard", "Porch", "Balcony",
+        "Patio", "Garden"
+      ]
+    }
+  ]
+}

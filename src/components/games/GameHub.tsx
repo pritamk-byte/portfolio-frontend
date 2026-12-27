@@ -119,6 +119,53 @@ const TypeRacerDuelGame = dynamic(() => import('./multiplayer/TypeRacerDuelGame'
   loading: () => <GameChunkLoader label="Loading Type Racer Duel..." />,
 });
 
+function ensureSpyWordsTeams(
+  players: RoomSnapshot['players'],
+  forceRebalance = false
+): RoomSnapshot['players'] {
+  if (forceRebalance) {
+    let redCount = 0;
+    let blueCount = 0;
+    return players.map((p, idx) => {
+      const team: 'red' | 'blue' = idx % 2 === 0 ? 'red' : 'blue';
+      const role: 'spymaster' | 'operative' =
+        (team === 'red' && redCount === 0) || (team === 'blue' && blueCount === 0)
+          ? 'spymaster'
+          : 'operative';
+      if (team === 'red') redCount += 1;
+      else blueCount += 1;
+      return { ...p, team, role };
+    });
+  }
+
+  let redCnt = players.filter((p) => p.team === 'red').length;
+  let blueCnt = players.filter((p) => p.team === 'blue').length;
+  const withTeams = players.map((p) => {
+    if (p.team === 'red' || p.team === 'blue') return p;
+    const team: 'red' | 'blue' = redCnt <= blueCnt ? 'red' : 'blue';
+    if (team === 'red') redCnt += 1;
+    else blueCnt += 1;
+    return { ...p, team };
+  });
+
+  const hasRedSpy = withTeams.some((p) => p.team === 'red' && p.role === 'spymaster');
+  const hasBlueSpy = withTeams.some((p) => p.team === 'blue' && p.role === 'spymaster');
+  let assignedRed = hasRedSpy;
+  let assignedBlue = hasBlueSpy;
+
+  return withTeams.map((p) => {
+    if (p.team === 'red' && !assignedRed) {
+      assignedRed = true;
+      return { ...p, role: 'spymaster' };
+    }
+    if (p.team === 'blue' && !assignedBlue) {
+      assignedBlue = true;
+      return { ...p, role: 'spymaster' };
+    }
+    return { ...p, role: p.role === 'spymaster' ? 'spymaster' : 'operative' };
+  });
+}
+
 function getSoloBotTargetCount(gameId: MultiplayerGameId): number {
   switch (gameId) {
     case 'battleground':
@@ -310,11 +357,67 @@ function ActiveRoomView({
     const needed = Math.max(0, targetPlayers - room.players.length);
     const newBots = needed > 0 ? createBotPlayers(room.players.length, needed) : [];
     updateRoom(
+      (prev) => {
+        const merged = [...prev.players, ...newBots].slice(0, meta.maxPlayers);
+        return {
+          ...prev,
+          players: prev.gameId === 'spy-words' ? ensureSpyWordsTeams(merged) : merged,
+          phase: 'playing',
+          state: null,
+        };
+      },
+      true,
+      true
+    );
+  };
+
+  const setMyTeam = (team: 'red' | 'blue') => {
+    playSfx('click');
+    updateRoom(
       (prev) => ({
         ...prev,
-        players: [...prev.players, ...newBots].slice(0, meta.maxPlayers),
-        phase: 'playing',
-        state: null,
+        players: prev.players.map((p) => {
+          if (p.id !== playerId) return p;
+          const teamAlreadyHasSpy = prev.players.some(
+            (other) => other.id !== playerId && other.team === team && other.role === 'spymaster'
+          );
+          return { ...p, team, role: p.role === 'spymaster' && !teamAlreadyHasSpy ? 'spymaster' : 'operative' };
+        }),
+      }),
+      true,
+      true
+    );
+  };
+
+  const setMyRole = (role: 'spymaster' | 'operative') => {
+    playSfx('click');
+    updateRoom(
+      (prev) => {
+        const me = prev.players.find((p) => p.id === playerId);
+        const myTeam = me?.team || 'red';
+        return {
+          ...prev,
+          players: prev.players.map((p) => {
+            if (p.id === playerId) return { ...p, team: myTeam, role };
+            if (role === 'spymaster' && p.team === myTeam && p.role === 'spymaster') {
+              return { ...p, role: 'operative' };
+            }
+            return p;
+          }),
+        };
+      },
+      true,
+      true
+    );
+  };
+
+  const autoBalanceSpyTeams = () => {
+    if (!isHost) return;
+    playSfx('click');
+    updateRoom(
+      (prev) => ({
+        ...prev,
+        players: ensureSpyWordsTeams(prev.players, true),
       }),
       true,
       true
@@ -337,7 +440,16 @@ function ActiveRoomView({
   const changeGame = (nextId: MultiplayerGameId) => {
     if (!isHost) return;
     playSfx('click');
-    updateRoom((prev) => ({ ...prev, gameId: nextId, state: null }), true, true);
+    updateRoom(
+      (prev) => ({
+        ...prev,
+        gameId: nextId,
+        players: nextId === 'spy-words' ? ensureSpyWordsTeams(prev.players) : prev.players,
+        state: null,
+      }),
+      true,
+      true
+    );
   };
 
   const startMatch = () => {
@@ -354,7 +466,16 @@ function ActiveRoomView({
       return;
     }
     playSfx('move');
-    updateRoom((prev) => ({ ...prev, phase: 'playing', state: null }), true, true);
+    updateRoom(
+      (prev) => ({
+        ...prev,
+        players: prev.gameId === 'spy-words' ? ensureSpyWordsTeams(prev.players) : prev.players,
+        phase: 'playing',
+        state: null,
+      }),
+      true,
+      true
+    );
   };
 
   const backToLobby = () => {
@@ -566,6 +687,17 @@ function ActiveRoomView({
                               BOT
                             </span>
                           )}
+                          {room.gameId === 'spy-words' && p.team && (
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-bold shrink-0 uppercase ${
+                                p.team === 'red'
+                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-400/25'
+                                  : 'bg-blue-500/20 text-blue-300 border border-blue-400/25'
+                              }`}
+                            >
+                              {p.team} • {p.role === 'spymaster' ? 'Spymaster' : 'Operative'}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span
@@ -593,6 +725,67 @@ function ActiveRoomView({
                   })}
                 </div>
               </div>
+
+              {/* Codenames / Spy Words Team & Spymaster Controls */}
+              {room.gameId === 'spy-words' && (
+                <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                        Codenames Teams &amp; Spymasters
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        1 Spymaster per team sees the keycard. Supports 2–3 player fallback vs automated enemy reveals!
+                      </div>
+                    </div>
+                    {isHost && (
+                      <button
+                        type="button"
+                        onClick={autoBalanceSpyTeams}
+                        className="px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-semibold"
+                      >
+                        Auto-Balance
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMyTeam('red')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        selfPlayer?.team === 'red'
+                          ? 'bg-rose-600 text-white border-rose-400'
+                          : 'bg-rose-500/15 text-rose-300 border-rose-500/30 hover:bg-rose-500/25'
+                      }`}
+                    >
+                      Join Red Team
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMyTeam('blue')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        selfPlayer?.team === 'blue'
+                          ? 'bg-blue-600 text-white border-blue-400'
+                          : 'bg-blue-500/15 text-blue-300 border-blue-500/30 hover:bg-blue-500/25'
+                      }`}
+                    >
+                      Join Blue Team
+                    </button>
+                    <div className="h-5 w-px bg-white/10 hidden sm:block" />
+                    <button
+                      type="button"
+                      onClick={() => setMyRole(selfPlayer?.role === 'spymaster' ? 'operative' : 'spymaster')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        selfPlayer?.role === 'spymaster'
+                          ? 'bg-amber-600 text-white border-amber-400'
+                          : 'bg-white/10 text-zinc-200 border-white/15 hover:bg-white/15'
+                      }`}
+                    >
+                      {selfPlayer?.role === 'spymaster' ? 'Role: Spymaster (Tap to step down)' : 'Claim Spymaster'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Game Switcher inside Lobby */}
               <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 sm:p-4">
@@ -947,9 +1140,10 @@ export default function GameHub() {
         playerName: playerName || 'Player',
       });
       const bots = createBotPlayers(room.players.length, getSoloBotTargetCount(gameId));
+      const mergedPlayers = [...room.players, ...bots];
       const soloRoom: RoomSnapshot = {
         ...room,
-        players: [...room.players, ...bots],
+        players: gameId === 'spy-words' ? ensureSpyWordsTeams(mergedPlayers) : mergedPlayers,
         phase: 'playing',
         state: null,
         seq: room.seq + 1,

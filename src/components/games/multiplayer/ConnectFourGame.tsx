@@ -123,6 +123,18 @@ export default function ConnectFourGame({
 
   if (!st) return null;
 
+  if (activeTwo.length < 2) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0f1320] text-zinc-100 p-6 text-center">
+        <div className="text-lg font-extrabold text-emerald-400">Opponent Disconnected</div>
+        <p className="text-xs text-zinc-400">You win by forfeit! Return to lobby to add a Bot or invite another friend.</p>
+        <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+          Back to Lobby
+        </button>
+      </div>
+    );
+  }
+
   const p1 = activeTwo[0];
   const p2 = activeTwo[1];
   const current = activeTwo[st.turnPlayerIdx];

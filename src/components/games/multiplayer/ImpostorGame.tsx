@@ -1,71 +1,20 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Eye, EyeOff, Send, Vote, RotateCcw, ShieldAlert, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
 import { playSfx } from '@/lib/soundEffects';
 import { recordGamePlayed } from '@/lib/gameStats';
-
-interface WordPair {
-  citizen: string;
-  impostor: string;
-  hints: { citizen: string[]; impostor: string[] };
-}
-
-const WORD_PAIRS: WordPair[] = [
-  {
-    citizen: 'Coffee',
-    impostor: 'Tea',
-    hints: {
-      citizen: ['Espresso', 'Roast', 'Morning', 'Cafe', 'Caffeine'],
-      impostor: ['Kettle', 'Leaves', 'Steep', 'Cup', 'Warm'],
-    },
-  },
-  {
-    citizen: 'Guitar',
-    impostor: 'Violin',
-    hints: {
-      citizen: ['Strings', 'Chord', 'Fret', 'Acoustic', 'Band'],
-      impostor: ['Wood', 'Concert', 'Classical', 'Solo', 'Bow'],
-    },
-  },
-  {
-    citizen: 'Laptop',
-    impostor: 'Tablet',
-    hints: {
-      citizen: ['Keyboard', 'Coding', 'Screen', 'Trackpad', 'Portable'],
-      impostor: ['Touch', 'Slim', 'Portable', 'Screen', 'Apps'],
-    },
-  },
-  {
-    citizen: 'Pizza',
-    impostor: 'Burger',
-    hints: {
-      citizen: ['Slice', 'Oven', 'Cheese', 'Crust', 'Delivery'],
-      impostor: ['Grill', 'Patty', 'Cheese', 'Combo', 'Fries'],
-    },
-  },
-  {
-    citizen: 'Ocean',
-    impostor: 'Lake',
-    hints: {
-      citizen: ['Saltwater', 'Tides', 'Waves', 'Deep', 'Whales'],
-      impostor: ['Shore', 'Blue', 'Boat', 'Calm', 'Swim'],
-    },
-  },
-  {
-    citizen: 'Java',
-    impostor: 'Python',
-    hints: {
-      citizen: ['JVM', 'Backend', 'Types', 'Spring', 'Classes'],
-      impostor: ['Script', 'Indent', 'Data', 'Popular', 'Code'],
-    },
-  },
-];
+import {
+  loadImpostorBank,
+  drawImpostorPair,
+  type ImpostorBankData,
+  type ImpostorPairEntry,
+} from '@/lib/wordBanks';
 
 interface ImpostorState {
   roundId: number;
-  pair: WordPair;
+  pair: ImpostorPairEntry;
   impostorId: string;
   mrWhiteMode: boolean;
   phase: 'hints' | 'vote' | 'reveal';
@@ -76,20 +25,29 @@ interface ImpostorState {
   chat: { name: string; text: string }[];
 }
 
-function buildRoundState(players: { id: string }[]): ImpostorState {
-  const pair = WORD_PAIRS[Math.floor(Math.random() * WORD_PAIRS.length)];
+function buildRoundState(
+  players: { id: string }[],
+  bank: ImpostorBankData | null,
+  category = 'All'
+): ImpostorState {
+  const pair = drawImpostorPair(bank, category);
   const imp = players[Math.floor(Math.random() * players.length)]?.id || '';
   return {
     roundId: Date.now(),
     pair,
     impostorId: imp,
-    mrWhiteMode: Math.random() < 0.25,
+    mrWhiteMode: Math.random() < 0.2,
     phase: 'hints',
     turnIdx: 0,
     clues: [],
     votes: {},
     eliminatedId: null,
-    chat: [{ name: 'System', text: 'Roles assigned secretly! Take turns submitting a 1-word hint.' }],
+    chat: [
+      {
+        name: 'System',
+        text: `Category: ${pair.category} • Roles assigned secretly! Take turns submitting a 1-word hint.`,
+      },
+    ],
   };
 }
 
@@ -104,18 +62,69 @@ export default function ImpostorGame({
   const [hideWord, setHideWord] = useState(false);
   const [hintInput, setHintInput] = useState('');
   const [chatInput, setChatInput] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [categories, setCategories] = useState<string[]>(['All']);
+  const [pairCount, setPairCount] = useState<number | null>(null);
+  const bankRef = useRef<ImpostorBankData | null>(null);
+  const initStartedRef = useRef(false);
 
   useEffect(() => {
-    if (isHost && !room.state) {
-      updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }), true, true);
-    }
-  }, [isHost, room.state, updateRoom]);
+    let active = true;
+    loadImpostorBank().then((bank) => {
+      if (!active) return;
+      bankRef.current = bank;
+      setCategories(['All', ...Object.keys(bank.categories)]);
+      setPairCount(bank.totalPairs);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHost || room.state || initStartedRef.current) return;
+    initStartedRef.current = true;
+    let cancelled = false;
+    const init = async () => {
+      const bank = await Promise.race([
+        loadImpostorBank(),
+        new Promise<null>((resolve) => setTimeout(() => resolve(bankRef.current), 180)),
+      ]);
+      if (cancelled) return;
+      if (bank) bankRef.current = bank;
+      updateRoom((prev) => {
+        if (prev.state) return prev;
+        return { ...prev, state: buildRoundState(prev.players, bankRef.current, selectedCategory) };
+      }, true, true);
+    };
+    init();
+    return () => {
+      cancelled = true;
+    };
+  }, [isHost, room.state, selectedCategory, updateRoom]);
 
   const state = room.state;
 
   // Host drives Bot hints & Bot votes cleanly
   useEffect(() => {
     if (!isHost || !state) return;
+
+    if (room.players.length < 2) return;
+
+    if (state.phase === 'hints' && state.turnIdx >= room.players.length) {
+      updateRoom((prev) => {
+        if (!prev.state || prev.state.phase !== 'hints') return prev;
+        return {
+          ...prev,
+          state: {
+            ...prev.state,
+            phase: 'vote',
+            chat: [...prev.state.chat, { name: 'System', text: 'Hint turn ended after disconnect — Vote now!' }],
+          },
+        };
+      }, true, true);
+      return;
+    }
 
     if (state.phase === 'hints') {
       const currentPlayer = room.players[state.turnIdx];
@@ -200,6 +209,18 @@ export default function ImpostorGame({
     return (
       <div className="w-full h-full flex items-center justify-center bg-[#121318] text-zinc-400 text-xs">
         Assigning secret roles...
+      </div>
+    );
+  }
+
+  if (room.players.length < 2) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#11131a] text-zinc-100 p-6 text-center">
+        <div className="text-lg font-extrabold text-amber-400">Match Ended — Players Left</div>
+        <p className="text-xs text-zinc-400">Fewer than 2 players remain in the room.</p>
+        <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+          Back to Lobby
+        </button>
       </div>
     );
   }
@@ -435,12 +456,26 @@ export default function ImpostorGame({
                     : `Impostor Wins! ${eliminatedPlayer?.name || 'Nobody'} was voted out instead of ${impostorPlayer?.name}.`}
                 </div>
                 {isHost && (
-                  <button
-                    onClick={() => updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players) }), true, true)}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <RotateCcw size={13} /> Rematch
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedCategory}
+                      onChange={(e) => setSelectedCategory(e.target.value)}
+                      title={pairCount ? `${pairCount.toLocaleString()} pairs loaded` : 'Topic Category'}
+                      className="bg-black/40 border border-white/15 rounded-lg px-2 py-1.5 text-xs text-zinc-200 outline-none"
+                    >
+                      {categories.map((c) => (
+                        <option key={c} value={c} className="bg-zinc-900">
+                          {c === 'All' ? `All (${pairCount ? `${(pairCount / 1000).toFixed(1)}k` : 'Mix'})` : c}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => updateRoom((prev) => ({ ...prev, state: buildRoundState(prev.players, bankRef.current, selectedCategory) }), true, true)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <RotateCcw size={13} /> Rematch
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">

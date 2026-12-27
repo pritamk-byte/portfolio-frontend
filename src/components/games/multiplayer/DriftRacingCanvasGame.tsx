@@ -1,31 +1,88 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, RotateCcw, Gauge, Flag, Trophy, ArrowLeft as SteerL, ArrowRight as SteerR } from 'lucide-react';
+import {
+  ArrowLeft, RotateCcw, Gauge, Flag, Trophy,
+  ArrowLeft as SteerL, ArrowRight as SteerR, Pause, Play
+} from 'lucide-react';
 import { HowToPlayButton } from '../HowToPlayModal';
 import type { MultiplayerGameProps } from './types';
 import { playSfx } from '@/lib/soundEffects';
 import { recordDriftRacingStat } from '@/lib/gameStats';
 
-const W = 880;
-const H = 560;
+const WORLD_W = 920;
+const WORLD_H = 2160;
+const VIEW_W = 860;
+const VIEW_H = 540;
+const ROAD_HALF_W = 74;
 const TOTAL_LAPS = 3;
+const ZOOM_KEY = 'pritam_os_racing_zoom';
+const ZOOM_SCALE: Record<1 | 2 | 3, number> = { 1: 0.72, 2: 0.98, 3: 1.35 };
 
-const WAYPOINTS: [number, number][] = [
-  [440, 108],
-  [735, 118],
-  [768, 280],
-  [725, 448],
-  [440, 456],
-  [145, 442],
-  [112, 280],
-  [152, 116],
+// Smooth vertical winding closed circuit (Start climbs North up left-center S-curves, returns South down right sweep)
+const CONTROL_PTS: [number, number][] = [
+  [250, 1840], // 0: Start/Finish straight heading North
+  [250, 1520],
+  [185, 1220], // Gentle chicane left
+  [310, 920],  // Chicane right
+  [215, 600],  // Curve left
+  [255, 300],
+  [460, 165],  // Top North hairpin
+  [675, 290],
+  [715, 640],  // Fast right sweeper
+  [605, 1020], // Mid kink
+  [720, 1400],
+  [675, 1780],
+  [465, 1985], // South sweeping hairpin back to start
 ];
 
-const BOOST_PADS = [
-  { x: 430, y: 102, w: 66, h: 30, angle: 0 },
-  { x: 415, y: 446, w: 66, h: 30, angle: Math.PI },
-  { x: 748, y: 265, w: 28, h: 64, angle: Math.PI / 2 },
-];
+function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  );
+}
+
+interface TrackSample {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+}
+
+const TRACK_SAMPLES: TrackSample[] = (() => {
+  const n = CONTROL_PTS.length;
+  const raw: { x: number; y: number }[] = [];
+  const subs = 14;
+  for (let i = 0; i < n; i++) {
+    const p0 = CONTROL_PTS[(i - 1 + n) % n];
+    const p1 = CONTROL_PTS[i];
+    const p2 = CONTROL_PTS[(i + 1) % n];
+    const p3 = CONTROL_PTS[(i + 2) % n];
+    for (let s = 0; s < subs; s++) {
+      const t = s / subs;
+      raw.push({
+        x: catmullRom(p0[0], p1[0], p2[0], p3[0], t),
+        y: catmullRom(p0[1], p1[1], p2[1], p3[1], t),
+      });
+    }
+  }
+  return raw.map((pt, idx) => {
+    const next = raw[(idx + 1) % raw.length];
+    const prev = raw[(idx - 1 + raw.length) % raw.length];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: pt.x, y: pt.y, tx: dx / len, ty: dy / len };
+  });
+})();
+
+const BOOST_INDICES = [18, 54, 96, 138];
+const BOOST_PADS = BOOST_INDICES.map((idx) => TRACK_SAMPLES[idx % TRACK_SAMPLES.length]);
 
 interface Racer {
   id: string;
@@ -38,10 +95,11 @@ interface Racer {
   vy: number;
   angle: number;
   lap: number;
-  nextWp: number;
+  lastSampleIdx: number;
+  furthestGate: number;
   progressScore: number;
-  boostUntil: number;
   finishedRank: number | null;
+  boostUntil: number;
 }
 
 interface SkidMark {
@@ -52,30 +110,145 @@ interface SkidMark {
   alpha: number;
 }
 
-function isOnTrack(x: number, y: number): boolean {
-  // Oval stadium distance check around track spine
-  const outer = x >= 68 && x <= W - 68 && y >= 58 && y <= H - 58;
-  const innerHole = x >= 225 && x <= W - 225 && y >= 188 && y <= H - 188;
-  return outer && !innerHole;
+function findNearestSample(x: number, y: number): { idx: number; dist: number } {
+  let bestIdx = 0;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < TRACK_SAMPLES.length; i++) {
+    const s = TRACK_SAMPLES[i];
+    const dx = x - s.x;
+    const dy = y - s.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestIdx = i;
+    }
+  }
+  return { idx: bestIdx, dist: Math.sqrt(bestDistSq) };
+}
+
+function buildTrackCache(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas');
+  off.width = WORLD_W;
+  off.height = WORLD_H;
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+
+  // Clean sage/forest turf
+  ctx.fillStyle = '#143322';
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Subtle turf stripes
+  ctx.fillStyle = 'rgba(255,255,255,0.02)';
+  for (let y = 0; y < WORLD_H; y += 90) {
+    ctx.fillRect(0, y, WORLD_W, 45);
+  }
+
+  const traceCenterline = () => {
+    ctx.beginPath();
+    TRACK_SAMPLES.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+  };
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Outer barrier curb
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = ROAD_HALF_W * 2 + 18;
+  traceCenterline();
+  ctx.stroke();
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.setLineDash([26, 26]);
+  ctx.lineWidth = ROAD_HALF_W * 2 + 14;
+  traceCenterline();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Tarmac surface
+  ctx.strokeStyle = '#262b36';
+  ctx.lineWidth = ROAD_HALF_W * 2;
+  traceCenterline();
+  ctx.stroke();
+
+  // Center lane dashes
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.setLineDash([22, 26]);
+  ctx.lineWidth = 3;
+  traceCenterline();
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Start / Finish checkered bar at sample 0
+  const start = TRACK_SAMPLES[0];
+  const nx = -start.ty;
+  const ny = start.tx;
+  ctx.save();
+  ctx.translate(start.x, start.y);
+  ctx.rotate(Math.atan2(ny, nx));
+  for (let row = 0; row < 2; row++) {
+    for (let col = -8; col < 8; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#ffffff' : '#0f172a';
+      ctx.fillRect(col * 9, row * 9 - 9, 9, 9);
+    }
+  }
+  ctx.restore();
+
+  // Boost strips
+  for (const bp of BOOST_PADS) {
+    ctx.save();
+    ctx.translate(bp.x, bp.y);
+    ctx.rotate(Math.atan2(bp.ty, bp.tx));
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.26)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-24, -22, 48, 44, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('>>', 0, 0);
+    ctx.restore();
+  }
+
+  return off;
 }
 
 function createInitialRacers(players: { id: string; name: string; color: string; isBot: boolean }[]): Racer[] {
-  return players.map((p, idx) => ({
-    id: p.id,
-    name: p.name,
-    color: p.color,
-    isBot: p.isBot,
-    x: 345 - Math.floor(idx / 2) * 34,
-    y: idx % 2 === 0 ? 92 : 126,
-    vx: 0,
-    vy: 0,
-    angle: 0,
-    lap: 1,
-    nextWp: 1,
-    progressScore: 0,
-    boostUntil: 0,
-    finishedRank: null,
-  }));
+  const start = TRACK_SAMPLES[0];
+  const nx = -start.ty;
+  const ny = start.tx;
+  return players.map((p, idx) => {
+    const row = Math.floor(idx / 2);
+    const colOffset = idx % 2 === 0 ? -24 : 24;
+    const backDist = 36 + row * 40;
+    const sx = start.x - start.tx * backDist + nx * colOffset;
+    const sy = start.y - start.ty * backDist + ny * colOffset;
+    return {
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      isBot: p.isBot,
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      angle: Math.atan2(start.ty, start.tx),
+      lap: 1,
+      lastSampleIdx: TRACK_SAMPLES.length - 3,
+      furthestGate: 0,
+      progressScore: 0,
+      finishedRank: null,
+      boostUntil: 0,
+    };
+  });
 }
 
 export default function DriftRacingCanvasGame({
@@ -88,10 +261,25 @@ export default function DriftRacingCanvasGame({
   onOpenHelp,
 }: MultiplayerGameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackCacheRef = useRef<HTMLCanvasElement | null>(null);
   const keysRef = useRef<Record<string, boolean>>({});
   const touchRef = useRef({ gas: false, brake: false, left: false, right: false, drift: false });
   const roomRef = useRef(room);
   roomRef.current = room;
+
+  const [zoom, setZoom] = useState<1 | 2 | 3>(() => {
+    if (typeof window === 'undefined') return 2;
+    const saved = Number(localStorage.getItem(ZOOM_KEY) || '2');
+    return saved === 1 || saved === 3 ? saved : 2;
+  });
+  const zoomRef = useRef<1 | 2 | 3>(zoom);
+  zoomRef.current = zoom;
+
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+
+  const camRef = useRef({ x: 250, y: 1840 });
 
   const simRef = useRef<{
     racers: Racer[];
@@ -124,6 +312,16 @@ export default function DriftRacingCanvasGame({
     boosting: false,
   });
 
+  const changeZoom = (next: 1 | 2 | 3) => {
+    playSfx('click');
+    setZoom(next);
+    try {
+      localStorage.setItem(ZOOM_KEY, String(next));
+    } catch {
+      /* ignore */
+    }
+  };
+
   const resetRace = () => {
     const fresh = {
       racers: createInitialRacers(roomRef.current.players),
@@ -149,11 +347,19 @@ export default function DriftRacingCanvasGame({
   };
 
   useEffect(() => {
+    trackCacheRef.current = buildTrackCache();
+  }, []);
+
+  useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
       const kl = e.key.toLowerCase();
+      if (kl === 'p') {
+        setPaused((p) => !p);
+        return;
+      }
       keysRef.current[kl] = true;
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(kl)) {
         e.preventDefault();
@@ -175,11 +381,18 @@ export default function DriftRacingCanvasGame({
     let lastTime = performance.now();
     let lastNetPush = 0;
     let lastHud = 0;
+    const totalSamples = TRACK_SAMPLES.length;
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
       const sim = simRef.current;
+
+      // Sync room departures immediately so disconnected cars vanish from standings & minimap
+      const activeIds = new Set(roomRef.current.players.map((p) => p.id));
+      if (sim.racers.length > roomRef.current.players.length) {
+        sim.racers = sim.racers.filter((r) => activeIds.has(r.id));
+      }
 
       const k = keysRef.current;
       const t = touchRef.current;
@@ -190,7 +403,7 @@ export default function DriftRacingCanvasGame({
       const drift = Boolean(k[' '] || t.drift);
 
       if (!isHost) {
-        if (now - lastNetPush > 45) {
+        if (now - lastNetPush > 45 && !pausedRef.current) {
           lastNetPush = now;
           pushInput({ gas, brake, steerL, steerR, drift });
         }
@@ -199,8 +412,9 @@ export default function DriftRacingCanvasGame({
           sim.racers = rs.racers;
           sim.winnerName = rs.winnerName ?? null;
         }
-      } else {
+      } else if (!pausedRef.current) {
         const canMove = now > sim.startedAt + 1650;
+
         for (let rIdx = 0; rIdx < sim.racers.length; rIdx++) {
           const r = sim.racers[rIdx];
           if (r.finishedRank !== null || !canMove) continue;
@@ -220,31 +434,29 @@ export default function DriftRacingCanvasGame({
             rRight = steerR;
             rDrift = drift;
           } else if (r.isBot) {
-            paceScale = 0.91 + (rIdx % 3) * 0.032;
-            const laneOffset = ((rIdx % 3) - 1) * 16;
-            const target = WAYPOINTS[r.nextWp];
-            const tx = target[0] + laneOffset;
-            const ty = target[1] + laneOffset;
+            paceScale = 0.89 + (rIdx % 3) * 0.032;
+            const lookSample = TRACK_SAMPLES[(r.lastSampleIdx + 6) % totalSamples];
+            const laneShift = ((rIdx % 3) - 1) * 18;
+            const tx = lookSample.x + -lookSample.ty * laneShift;
+            const ty = lookSample.y + lookSample.tx * laneShift;
             const desiredAngle = Math.atan2(ty - r.y, tx - r.x);
             let diff = desiredAngle - r.angle;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
 
-            const curSpeed = Math.hypot(r.vx, r.vy);
-            if (curSpeed < 34) {
-              sim.botStuck[r.id] = (sim.botStuck[r.id] || 0) + dt;
-            } else {
-              sim.botStuck[r.id] = 0;
-            }
+            const curSpd = Math.hypot(r.vx, r.vy);
+            if (curSpd < 28) sim.botStuck[r.id] = (sim.botStuck[r.id] || 0) + dt;
+            else sim.botStuck[r.id] = 0;
+
             if ((sim.botStuck[r.id] || 0) > 0.45) {
               rBrake = true;
               if (diff >= 0) rLeft = true;
               else rRight = true;
             } else {
               rGas = true;
-              if (diff > 0.08) rRight = true;
-              else if (diff < -0.08) rLeft = true;
-              rDrift = Math.abs(diff) > 0.8;
+              if (diff > 0.07) rRight = true;
+              else if (diff < -0.07) rLeft = true;
+              rDrift = Math.abs(diff) > 0.72;
             }
           } else {
             const inp = roomRef.current.inputs?.[r.id]?.data as
@@ -259,9 +471,10 @@ export default function DriftRacingCanvasGame({
             }
           }
 
+          // Speed-sensitive controllable steering & drift damping (prevents over-rotation)
           const speed = Math.hypot(r.vx, r.vy);
-          const steerRate = rDrift ? 3.65 : 2.9;
-          const steerFactor = Math.min(1, Math.max(0.28, speed / 55));
+          const steerRate = rDrift ? 3.05 : 2.45;
+          const steerFactor = Math.min(1, Math.max(0.24, speed / 55));
           if (rLeft) r.angle -= steerRate * steerFactor * dt;
           if (rRight) r.angle += steerRate * steerFactor * dt;
 
@@ -271,25 +484,28 @@ export default function DriftRacingCanvasGame({
           const rightY = forwardX;
 
           const boostActive = now < r.boostUntil;
-          const accel = (boostActive ? 670 : 470) * paceScale;
+          const accel = (boostActive ? 470 : 340) * paceScale;
           if (rGas) {
             r.vx += forwardX * accel * dt;
             r.vy += forwardY * accel * dt;
           }
           if (rBrake) {
-            r.vx -= forwardX * 300 * dt;
-            r.vy -= forwardY * 300 * dt;
+            r.vx -= forwardX * 230 * dt;
+            r.vy -= forwardY * 230 * dt;
           }
+
+          const nearest = findNearestSample(r.x, r.y);
+          const onRoad = nearest.dist <= ROAD_HALF_W;
+          const onShoulder = nearest.dist <= ROAD_HALF_W + 18;
 
           const forwardSpeed = r.vx * forwardX + r.vy * forwardY;
           const lateralSpeed = r.vx * rightX + r.vy * rightY;
-          const lateralGrip = rDrift ? 0.91 : 0.78;
+          const lateralGrip = rDrift ? 0.88 : 0.74;
           const newLat = lateralSpeed * Math.pow(lateralGrip, dt * 60);
 
-          const onRoad = isOnTrack(r.x, r.y);
-          const roadFriction = onRoad ? 0.986 : 0.925;
-          const topSpeed = (boostActive ? 445 : 310) * paceScale;
-          const clampedForward = Math.max(-150, Math.min(topSpeed, forwardSpeed * Math.pow(roadFriction, dt * 60)));
+          const roadFriction = onRoad ? 0.988 : onShoulder ? 0.955 : 0.92;
+          const topSpeed = (boostActive ? 325 : 242) * paceScale;
+          const clampedForward = Math.max(-110, Math.min(topSpeed, forwardSpeed * Math.pow(roadFriction, dt * 60)));
 
           r.vx = forwardX * clampedForward + rightX * newLat;
           r.vy = forwardY * clampedForward + rightY * newLat;
@@ -299,70 +515,73 @@ export default function DriftRacingCanvasGame({
           r.x += r.vx * dt;
           r.y += r.vy * dt;
 
-          // Tire skidmarks while drifting or cornering hard
-          if ((rDrift || Math.abs(lateralSpeed) > 48) && speed > 90 && onRoad) {
+          // Tire skidmarks while drifting cleanly on road
+          if ((rDrift || Math.abs(lateralSpeed) > 42) && speed > 75 && onShoulder) {
             sim.skids.push({ x1: prevX, y1: prevY, x2: r.x, y2: r.y, alpha: 0.45 });
-            if (sim.skids.length > 260) sim.skids.shift();
+            if (sim.skids.length > 220) sim.skids.shift();
           }
 
-          // Outer & Inner wall bounce
-          if (r.x < 24 || r.x > W - 24) {
-            r.x = Math.max(24, Math.min(W - 24, r.x));
-            r.vx *= -0.45;
-          }
-          if (r.y < 24 || r.y > H - 24) {
-            r.y = Math.max(24, Math.min(H - 24, r.y));
-            r.vy *= -0.45;
-          }
-          if (r.x > 228 && r.x < W - 228 && r.y > 192 && r.y < H - 192) {
-            const dxLeft = Math.abs(r.x - 228);
-            const dxRight = Math.abs(W - 228 - r.x);
-            const dyTop = Math.abs(r.y - 192);
-            const dyBot = Math.abs(H - 192 - r.y);
-            const m = Math.min(dxLeft, dxRight, dyTop, dyBot);
-            if (m === dxLeft) { r.x = 226; r.vx = -Math.abs(r.vx) * 0.45; }
-            else if (m === dxRight) { r.x = W - 226; r.vx = Math.abs(r.vx) * 0.45; }
-            else if (m === dyTop) { r.y = 190; r.vy = -Math.abs(r.vy) * 0.45; }
-            else { r.y = H - 190; r.vy = Math.abs(r.vy) * 0.45; }
+          // Smooth barrier pushback along track normal so cars slide instead of snagging
+          const afterNearest = findNearestSample(r.x, r.y);
+          const centerSample = TRACK_SAMPLES[afterNearest.idx];
+          if (afterNearest.dist > ROAD_HALF_W + 8) {
+            const dx = r.x - centerSample.x;
+            const dy = r.y - centerSample.y;
+            const maxR = ROAD_HALF_W + 8;
+            r.x = centerSample.x + (dx / afterNearest.dist) * maxR;
+            r.y = centerSample.y + (dy / afterNearest.dist) * maxR;
+            r.vx *= 0.82;
+            r.vy *= 0.82;
           }
 
-          // Boost pads
-          for (const pad of BOOST_PADS) {
-            if (r.x >= pad.x && r.x <= pad.x + pad.w && r.y >= pad.y && r.y <= pad.y + pad.h) {
+          // Boost strips
+          for (const bp of BOOST_PADS) {
+            if (Math.hypot(r.x - bp.x, r.y - bp.y) < 34) {
               if (r.id === playerId && now >= r.boostUntil) playSfx('boost');
-              r.boostUntil = now + 950;
+              r.boostUntil = now + 900;
             }
           }
 
-          // Waypoint & Lap Tracking (finish line is at WAYPOINTS[0])
-          const wp = WAYPOINTS[r.nextWp];
-          if (Math.hypot(r.x - wp[0], r.y - wp[1]) < 95) {
-            const passedFinish = r.nextWp === 0;
-            r.nextWp = (r.nextWp + 1) % WAYPOINTS.length;
-            if (passedFinish) {
-              const lapElapsed = Math.round(now - (sim.lapStartAt[r.id] || sim.startedAt + 1650));
-              sim.lapStartAt[r.id] = now;
-              if (r.id === playerId && lapElapsed > 1200) {
-                sim.bestLapMs = sim.bestLapMs === null ? lapElapsed : Math.min(sim.bestLapMs, lapElapsed);
+          // Checkpoint gate progress & Lap completion across Sample 0
+          const curIdx = afterNearest.idx;
+          const gate = Math.floor((curIdx / totalSamples) * 4);
+          if (gate === r.furthestGate + 1) {
+            r.furthestGate = gate;
+          }
+
+          const wrappedFinish = r.lastSampleIdx > totalSamples * 0.78 && curIdx < totalSamples * 0.22;
+          if (wrappedFinish && r.furthestGate >= 2) {
+            r.furthestGate = 0;
+            const lapElapsed = Math.round(now - (sim.lapStartAt[r.id] || sim.startedAt + 1650));
+            sim.lapStartAt[r.id] = now;
+            if (r.id === playerId && lapElapsed > 1500) {
+              sim.bestLapMs = sim.bestLapMs === null ? lapElapsed : Math.min(sim.bestLapMs, lapElapsed);
+            }
+            if (r.lap >= TOTAL_LAPS) {
+              sim.finishCounter += 1;
+              r.finishedRank = sim.finishCounter;
+              if (!sim.winnerName) {
+                sim.winnerName = r.name;
+                const iWon = r.id === playerId;
+                playSfx(iWon ? 'win' : 'lose');
+                recordDriftRacingStat(iWon, sim.bestLapMs);
               }
-              if (r.lap >= TOTAL_LAPS) {
-                sim.finishCounter += 1;
-                r.finishedRank = sim.finishCounter;
-                if (!sim.winnerName) {
-                  sim.winnerName = r.name;
-                  const iWon = r.id === playerId;
-                  playSfx(iWon ? 'win' : 'lose');
-                  recordDriftRacingStat(iWon, sim.bestLapMs);
-                }
-              } else {
-                r.lap += 1;
-                if (r.id === playerId) playSfx('lineClear');
-              }
+            } else {
+              r.lap += 1;
+              if (r.id === playerId) playSfx('lineClear');
             }
           }
-          const wpRemaining = r.nextWp === 0 ? 1 : WAYPOINTS.length - r.nextWp + 1;
-          const distNext = Math.hypot(r.x - WAYPOINTS[r.nextWp][0], r.y - WAYPOINTS[r.nextWp][1]);
-          r.progressScore = r.lap * 10000 + (WAYPOINTS.length - wpRemaining) * 1000 - distNext;
+          r.lastSampleIdx = curIdx;
+          r.progressScore = r.lap * 10000 + curIdx;
+        }
+
+        // Single connected racer left -> award finish cleanly
+        if (!sim.winnerName && sim.racers.length === 1 && roomRef.current.players.length === 1) {
+          sim.winnerName = sim.racers[0].name;
+          if (sim.racers[0].id === playerId) {
+            playSfx('win');
+            recordDriftRacingStat(true, sim.bestLapMs);
+          }
         }
 
         if (now - lastNetPush > 95) {
@@ -377,69 +596,51 @@ export default function DriftRacingCanvasGame({
         }
       }
 
-      // Fade skidmarks gradually
-      sim.skids = sim.skids
-        .map((s) => ({ ...s, alpha: s.alpha - dt * 0.08 }))
-        .filter((s) => s.alpha > 0.02);
+      // Smooth player-centered camera follow
+      const myCar = sim.racers.find((r) => r.id === playerId) || sim.racers[0];
+      if (myCar) {
+        const targetCamX = myCar.x + Math.cos(myCar.angle) * 32;
+        const targetCamY = myCar.y + Math.sin(myCar.angle) * 32;
+        camRef.current.x += (targetCamX - camRef.current.x) * Math.min(1, dt * 10);
+        camRef.current.y += (targetCamY - camRef.current.y) * Math.min(1, dt * 10);
+      }
 
-      // Draw Track & Cars (HiDPI)
+      // Fade skidmarks in place
+      for (let i = sim.skids.length - 1; i >= 0; i--) {
+        sim.skids[i].alpha -= dt * 0.09;
+        if (sim.skids[i].alpha <= 0.02) sim.skids.splice(i, 1);
+      }
+
+      // Draw vertical winding course through player-centered camera
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const tw = Math.round(W * dpr);
-        const th = Math.round(H * dpr);
+        const tw = Math.round(VIEW_W * dpr);
+        const th = Math.round(VIEW_H * dpr);
         if (canvas.width !== tw || canvas.height !== th) {
           canvas.width = tw;
           canvas.height = th;
         }
+        const scale = ZOOM_SCALE[zoomRef.current];
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#0f281a';
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-        // Grass outer background
-        ctx.fillStyle = '#0d261a';
-        ctx.fillRect(0, 0, W, H);
+        ctx.save();
+        ctx.translate(VIEW_W / 2, VIEW_H / 2);
+        ctx.scale(scale, scale);
+        ctx.translate(-camRef.current.x, -camRef.current.y);
 
-        // Asphalt Outer Stadium
-        ctx.fillStyle = '#242730';
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.roundRect(62, 52, W - 124, H - 104, 70);
-        ctx.fill();
-        ctx.stroke();
-
-        // Inner Island
-        ctx.fillStyle = '#113322';
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.roundRect(225, 188, W - 450, H - 376, 40);
-        ctx.fill();
-        ctx.stroke();
-
-        // Start / Finish Checkered Line
-        for (let r = 0; r < 14; r++) {
-          for (let c = 0; c < 2; c++) {
-            ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#111111';
-            ctx.fillRect(365 + c * 9, 54 + r * 9.5, 9, 9.5);
-          }
-        }
-
-        // Boost Pads
-        for (const pad of BOOST_PADS) {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(pad.x, pad.y, pad.w, pad.h, 6);
-          ctx.fill();
-          ctx.stroke();
+        if (trackCacheRef.current) {
+          ctx.drawImage(trackCacheRef.current, 0, 0);
         }
 
         // Skid marks
+        ctx.lineWidth = 4;
         for (const s of sim.skids) {
-          ctx.strokeStyle = `rgba(10, 10, 12, ${s.alpha})`;
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = `rgba(12, 12, 15, ${s.alpha})`;
           ctx.beginPath();
           ctx.moveTo(s.x1, s.y1);
           ctx.lineTo(s.x2, s.y2);
@@ -450,54 +651,90 @@ export default function DriftRacingCanvasGame({
         for (const r of sim.racers) {
           let rx = r.x;
           let ry = r.y;
-          let rAng = r.angle;
           if (!isHost && r.id !== playerId) {
             const prev = remoteInterpRef.current[r.id] || { x: r.x, y: r.y, angle: r.angle };
             rx = prev.x + (r.x - prev.x) * 0.35;
             ry = prev.y + (r.y - prev.y) * 0.35;
-            remoteInterpRef.current[r.id] = { x: rx, y: ry, angle: rAng };
+            remoteInterpRef.current[r.id] = { x: rx, y: ry, angle: r.angle };
           }
 
           ctx.save();
           ctx.translate(rx, ry);
-          ctx.rotate(rAng);
+          ctx.rotate(r.angle);
           ctx.fillStyle = r.color;
-          ctx.shadowColor = now < r.boostUntil ? '#38bdf8' : 'rgba(0,0,0,0.6)';
-          ctx.shadowBlur = now < r.boostUntil ? 16 : 8;
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.roundRect(-15, -9, 30, 18, 5);
+          ctx.roundRect(-16, -9, 32, 18, 5);
           ctx.fill();
-          // Windshield
+          ctx.stroke();
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(2, -6, 7, 12);
-          // Headlights
           ctx.fillStyle = '#fef08a';
           ctx.fillRect(13, -7, 3, 4);
           ctx.fillRect(13, 3, 3, 4);
           ctx.restore();
 
           ctx.fillStyle = '#f8fafc';
-          ctx.font = 'bold 10px sans-serif';
+          ctx.font = 'bold 11px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(r.name, rx, ry - 16);
+          ctx.fillText(r.name, rx, ry - 18);
+        }
+
+        ctx.restore();
+
+        // Compact Corner Minimap (Vertical track + checkpoints + live dots)
+        const mmW = 68;
+        const mmH = 148;
+        const mmX = VIEW_W - mmW - 10;
+        const mmY = 10;
+        ctx.fillStyle = 'rgba(8, 13, 18, 0.72)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(mmX, mmY, mmW, mmH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        TRACK_SAMPLES.forEach((pt, idx) => {
+          const mx = mmX + (pt.x / WORLD_W) * mmW;
+          const my = mmY + (pt.y / WORLD_H) * mmH;
+          if (idx === 0) ctx.moveTo(mx, my);
+          else ctx.lineTo(mx, my);
+        });
+        ctx.closePath();
+        ctx.stroke();
+
+        // Start marker on minimap
+        const stPt = TRACK_SAMPLES[0];
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(mmX + (stPt.x / WORLD_W) * mmW - 3, mmY + (stPt.y / WORLD_H) * mmH - 1.5, 6, 3);
+
+        // Racer dots on minimap
+        for (const r of sim.racers) {
+          ctx.fillStyle = r.id === playerId ? '#ffffff' : r.color;
+          ctx.beginPath();
+          ctx.arc(mmX + (r.x / WORLD_W) * mmW, mmY + (r.y / WORLD_H) * mmH, r.id === playerId ? 3.2 : 2.3, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         const raceStartElapsed = now - sim.startedAt;
         if (raceStartElapsed < 1900 && !sim.winnerName) {
           const label = raceStartElapsed < 550 ? '3' : raceStartElapsed < 1100 ? '2' : raceStartElapsed < 1650 ? '1' : 'GO!';
-          ctx.save();
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.fillRect(0, 0, W, H);
-          ctx.font = '900 48px sans-serif';
+          ctx.fillStyle = 'rgba(0,0,0,0.3)';
+          ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+          ctx.font = '900 46px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = label === 'GO!' ? '#34d399' : '#fbbf24';
-          ctx.fillText(label, W / 2, H / 2);
-          ctx.restore();
+          ctx.fillText(label, VIEW_W / 2, VIEW_H / 2);
         }
       }
 
-      if (now - lastHud > 90) {
+      if (now - lastHud > 100) {
         lastHud = now;
         const sorted = [...sim.racers].sort((a, b) => b.progressScore - a.progressScore);
         const me = sim.racers.find((r) => r.id === playerId);
@@ -523,34 +760,57 @@ export default function DriftRacingCanvasGame({
 
   return (
     <div className="w-full h-full flex flex-col bg-[#080d0b] text-zinc-100 overflow-hidden select-none">
-      <div className="px-3 py-2 bg-[#121a16] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
+      {/* Uncluttered Top Bar */}
+      <div className="px-3 py-2 bg-[#101714] border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs">
         <div className="flex items-center gap-2">
-          <button onClick={onBackToLobby} className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15">
+          <button type="button" onClick={onBackToLobby} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20">
             <ArrowLeft size={14} />
           </button>
-          <span className="font-bold text-cyan-400">Drift Racing</span>
-        </div>
-
-        <div className="flex items-center gap-3 text-[11px]">
-          <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/10">
-            <Flag size={11} className="text-amber-400" /> Lap {hud.lap}/{TOTAL_LAPS}
-          </span>
-          <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/10">
+          <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 text-[11px]">
             <Trophy size={11} className="text-emerald-400" /> #{hud.position}/{hud.totalRacers}
           </span>
-          <span className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono ${hud.boosting ? 'bg-sky-500 text-white font-bold' : 'bg-white/10'}`}>
+          <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 text-[11px]">
+            <Flag size={11} className="text-amber-400" /> {hud.lap}/{TOTAL_LAPS}
+          </span>
+          <span className={`flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[11px] ${hud.boosting ? 'bg-sky-500 text-white font-bold' : 'bg-white/10'}`}>
             <Gauge size={11} /> {hud.speedKmh} km/h
           </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="flex items-center bg-white/5 border border-white/10 rounded-lg p-0.5">
+            {([1, 2, 3] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                onClick={() => changeZoom(z)}
+                className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  zoom === z ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {z}x
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
+            title="Pause (P)"
+          >
+            {paused ? <Play size={13} /> : <Pause size={13} />}
+          </button>
           <HowToPlayButton compact onClick={onOpenHelp} />
         </div>
       </div>
 
-      <div className="relative flex-1 w-full flex items-center justify-center p-2 min-h-0 overflow-hidden">
+      {/* Viewport */}
+      <div className="relative flex-1 w-full flex items-center justify-center p-1.5 sm:p-2 min-h-0 overflow-hidden">
         <canvas
           ref={canvasRef}
-          width={W}
-          height={H}
-          className="w-auto h-auto max-w-full max-h-full object-contain aspect-[880/560] rounded-xl border border-white/15 shadow-2xl"
+          width={VIEW_W}
+          height={VIEW_H}
+          className="w-auto h-auto max-w-full max-h-full object-contain aspect-[860/540] rounded-xl border border-white/15 shadow-2xl"
         />
 
         {/* Mobile Touch Controls */}
@@ -601,21 +861,43 @@ export default function DriftRacingCanvasGame({
           </div>
         </div>
 
-        {hud.winnerName && (
+        {/* Pause / Winner Overlay */}
+        {(paused || hud.winnerName) && (
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3 p-4">
-            <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">Checkered Flag</div>
-            <div className="text-2xl font-extrabold text-white">{hud.winnerName} Wins the Race!</div>
-            {isHost ? (
+            <div className="text-xs uppercase tracking-widest text-amber-400 font-bold">
+              {hud.winnerName ? 'Checkered Flag' : 'Paused'}
+            </div>
+            <div className="text-2xl font-extrabold text-white">
+              {hud.winnerName ? `${hud.winnerName} Wins the Race!` : 'Race Paused'}
+            </div>
+            <div className="flex items-center gap-2">
+              {!hud.winnerName ? (
+                <button
+                  type="button"
+                  onClick={() => setPaused(false)}
+                  className="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                >
+                  Resume
+                </button>
+              ) : isHost ? (
+                <button
+                  type="button"
+                  onClick={resetRace}
+                  className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <RotateCcw size={14} /> Race Again
+                </button>
+              ) : (
+                <span className="text-xs text-zinc-400">Waiting for host rematch...</span>
+              )}
               <button
                 type="button"
-                onClick={resetRace}
-                className="px-5 py-2 rounded-full bg-[#0058d0] hover:bg-blue-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                onClick={onBackToLobby}
+                className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
               >
-                <RotateCcw size={14} /> Race Again
+                Lobby
               </button>
-            ) : (
-              <span className="text-xs text-zinc-400">Waiting for host to start rematch...</span>
-            )}
+            </div>
           </div>
         )}
       </div>

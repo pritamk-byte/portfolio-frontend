@@ -147,8 +147,18 @@ export default function BattleshipGame({
 
   if (!st || players.length < 2) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#0c141d] text-zinc-400 text-xs">
-        Need 2 players (add a Bot in lobby for solo)...
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0c141d] text-zinc-100 p-6 text-center">
+        <div className="text-lg font-extrabold text-emerald-400">
+          {st && st.phase !== 'setup' ? 'Opponent Disconnected — Victory!' : 'Need 2 Players'}
+        </div>
+        <p className="text-xs text-zinc-400">
+          {st && st.phase !== 'setup'
+            ? 'Enemy fleet retreated. Return to lobby to start a new match.'
+            : 'Add a Bot in lobby for solo or wait for an opponent.'}
+        </p>
+        <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+          Back to Lobby
+        </button>
       </div>
     );
   }

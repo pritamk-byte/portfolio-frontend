@@ -30,6 +30,9 @@ export interface RoomPlayer {
   isBot: boolean;
   ready: boolean;
   color: string;
+  team?: 'red' | 'blue';
+  role?: 'spymaster' | 'operative';
+  lastSeen?: number;
 }
 
 export interface RoomSnapshot<TState = unknown> {
@@ -126,6 +129,7 @@ export async function createRoomRemoteOrLocal(params: {
         isBot: false,
         ready: true,
         color: PLAYER_COLORS[0],
+        lastSeen: Date.now(),
       },
     ],
     state: null,
@@ -179,7 +183,7 @@ export async function joinRoomRemoteOrLocal(params: {
   if (local) {
     const existing = local.players.find((p) => p.id === params.playerId);
     if (!existing && local.players.length < 8) {
-      local.players.push({ id: params.playerId, name, isHost: false, isBot: false, ready: true, color });
+      local.players.push({ id: params.playerId, name, isHost: false, isBot: false, ready: true, color, lastSeen: Date.now() });
     }
     local.seq += 1;
     local.updatedAt = Date.now();
@@ -232,7 +236,7 @@ export async function joinRoomRemoteOrLocal(params: {
         if (subTopic === 'sync' && msg?.type === 'room-update' && msg.room?.code === cleanCode) {
           const r = msg.room;
           if (!r.players.some((p) => p.id === params.playerId) && r.players.length < 8) {
-            r.players = [...r.players, { id: params.playerId, name, isHost: false, isBot: false, ready: true, color }];
+            r.players = [...r.players, { id: params.playerId, name, isHost: false, isBot: false, ready: true, color, lastSeen: Date.now() }];
           }
           finish(r);
         }
@@ -241,7 +245,7 @@ export async function joinRoomRemoteOrLocal(params: {
         if (isConnected) {
           conn.publish('ctrl', {
             type: 'join-request',
-            player: { id: params.playerId, name, isHost: false, isBot: false, ready: true, color },
+            player: { id: params.playerId, name, isHost: false, isBot: false, ready: true, color, lastSeen: Date.now() },
           });
         }
       }

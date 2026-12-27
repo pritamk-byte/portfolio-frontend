@@ -22,6 +22,17 @@ export function useRoomChannel<TState = unknown>(
   const lastRemoteStatePushRef = useRef(0);
   const lastRemoteInputPushRef = useRef(0);
   const mqttRef = useRef<RoomTransportConnection | null>(null);
+  const presenceRef = useRef<Record<string, number>>({});
+  const joinedAtRef = useRef(Date.now());
+
+  useEffect(() => {
+    const now = Date.now();
+    for (const p of initialRoom.players) {
+      if (!p.isBot && !presenceRef.current[p.id]) {
+        presenceRef.current[p.id] = p.lastSeen || now;
+      }
+    }
+  }, [initialRoom.players]);
 
   const mergeRemoteInputs = useCallback(
     (incomingInputs: Record<string, { data: unknown; ts: number }> | undefined) => {
@@ -155,8 +166,11 @@ export function useRoomChannel<TState = unknown>(
               [msg.playerId!]: { data: msg.input, ts: msg.ts || Date.now() },
             },
           }));
+        } else if (subTopic === 'ctrl' && msg.type === 'heartbeat' && msg.playerId && msg.playerId !== playerId) {
+          presenceRef.current[msg.playerId] = Date.now();
         } else if (subTopic === 'ctrl' && msg.type === 'player-leave' && msg.playerId) {
           const leftId = msg.playerId;
+          delete presenceRef.current[leftId];
           setRoom((prev) => {
             const remaining = prev.players.filter((p) => p.id !== leftId);
             if (remaining.length === 0) return prev;
@@ -165,10 +179,13 @@ export function useRoomChannel<TState = unknown>(
                 ? (remaining.find((p) => !p.isBot) || remaining[0]).id
                 : prev.hostId;
             const nextPlayers = remaining.map((p) => ({ ...p, isHost: p.id === newHost }));
+            const nextInputs = { ...prev.inputs };
+            delete nextInputs[leftId];
             const next: RoomSnapshot<TState> = {
               ...prev,
               hostId: newHost,
               players: nextPlayers,
+              inputs: nextInputs,
               seq: prev.seq + 1,
               updatedAt: Date.now(),
             };
@@ -178,6 +195,7 @@ export function useRoomChannel<TState = unknown>(
         } else if (subTopic === 'ctrl' && msg.type === 'join-request' && msg.player) {
           // Host welcomes joining remote player and replies immediately with full room snapshot
           const joining = msg.player;
+          presenceRef.current[joining.id] = Date.now();
           if (roomRef.current.hostId === playerId) {
             setRoom((prev) => {
               const exists = prev.players.some((p) => p.id === joining.id);
@@ -262,9 +280,82 @@ export function useRoomChannel<TState = unknown>(
     };
     schedulePoll();
 
+    // 4. Presence heartbeat (every 2.5s) & disconnect eviction sweep (9.5s timeout)
+    const heartbeatTimer = setInterval(() => {
+      const now = Date.now();
+      presenceRef.current[playerId] = now;
+      mqttRef.current?.publish('ctrl', { type: 'heartbeat', playerId, ts: now });
+
+      // Host (or oldest remaining human if host timed out) evicts stale peers
+      const curr = roomRef.current;
+      const staleIds: string[] = [];
+      if (now - joinedAtRef.current > 6500) {
+        for (const p of curr.players) {
+          if (p.isBot || p.id === playerId) continue;
+          const seen = presenceRef.current[p.id] ?? p.lastSeen ?? joinedAtRef.current;
+          if (now - seen > 9500) staleIds.push(p.id);
+        }
+      }
+
+      if (staleIds.length > 0) {
+        const humansAlive = curr.players.filter((p) => !p.isBot && !staleIds.includes(p.id));
+        const hostTimedOut = staleIds.includes(curr.hostId);
+        const shouldEvict =
+          curr.hostId === playerId || (hostTimedOut && humansAlive[0]?.id === playerId);
+
+        if (shouldEvict) {
+          for (const sid of staleIds) {
+            delete presenceRef.current[sid];
+            mqttRef.current?.publish('ctrl', { type: 'player-leave', playerId: sid });
+            fetch('/api/rooms', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'leave', code, playerId: sid }),
+            }).catch(() => {});
+          }
+          setRoom((prev) => {
+            const remaining = prev.players.filter((p) => !staleIds.includes(p.id));
+            if (remaining.length === 0) return prev;
+            const nextHost = remaining.some((p) => p.id === prev.hostId)
+              ? prev.hostId
+              : (remaining.find((p) => !p.isBot) || remaining[0]).id;
+            const nextPlayers = remaining.map((p) => ({ ...p, isHost: p.id === nextHost }));
+            const next: RoomSnapshot<TState> = {
+              ...prev,
+              hostId: nextHost,
+              players: nextPlayers,
+              seq: prev.seq + 1,
+              updatedAt: Date.now(),
+            };
+            writeLocalRoom(next);
+            mqttRef.current?.publish('sync', { type: 'room-update', playerId, room: next });
+            broadcastRoomMessage(code, { type: 'room-update', room: next });
+            return next;
+          });
+        }
+      }
+    }, 2500);
+
+    const onUnload = () => {
+      mqttRef.current?.publish('ctrl', { type: 'player-leave', playerId });
+      try {
+        const payload = JSON.stringify({ action: 'leave', code, playerId });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/rooms', new Blob([payload], { type: 'application/json' }));
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener('pagehide', onUnload);
+    window.addEventListener('beforeunload', onUnload);
+
     return () => {
       cancelled = true;
       if (pollTimer) clearTimeout(pollTimer);
+      clearInterval(heartbeatTimer);
+      window.removeEventListener('pagehide', onUnload);
+      window.removeEventListener('beforeunload', onUnload);
       mqtt.close();
       mqttRef.current = null;
       channel?.close();

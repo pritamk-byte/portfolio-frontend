@@ -127,7 +127,20 @@ export default function DotsAndBoxesGame({
 
   if (!st) return null;
 
-  const currPlayer = players[st.turnIdx];
+  if (players.length < 2) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#0f1419] text-zinc-100 p-6 text-center">
+        <div className="text-lg font-extrabold text-emerald-400">Opponent Disconnected</div>
+        <p className="text-xs text-zinc-400">Remaining player wins by forfeit! Return to lobby to rematch.</p>
+        <button type="button" onClick={onBackToLobby} className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold">
+          Back to Lobby
+        </button>
+      </div>
+    );
+  }
+
+  const safeTurnIdx = st.turnIdx % players.length;
+  const currPlayer = players[safeTurnIdx];
   const isMyTurn = !st.finished && currPlayer?.id === playerId;
   const maxScore = Math.max(...st.scores);
   const winners = players.filter((_, idx) => st.scores[idx] === maxScore);

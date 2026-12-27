@@ -186,6 +186,17 @@ export default function TronArenaCanvasGame({
           sim.winnerName = rs.winnerName ?? null;
         }
       } else {
+        const activeIds = new Set(roomRef.current.players.map((p) => p.id));
+        if (sim.cycles.length > roomRef.current.players.length) {
+          sim.cycles = sim.cycles.filter((c) => activeIds.has(c.id));
+        }
+        if (!sim.winnerName && sim.cycles.length === 1 && roomRef.current.players.length === 1) {
+          sim.winnerName = sim.cycles[0].name;
+          if (sim.cycles[0].id === playerId) {
+            playSfx('win');
+            recordTronWin();
+          }
+        }
         const canMove = now > sim.startedAt + 1450;
         if (!sim.winnerName && canMove) {
           sim.margin = Math.min(130, sim.margin + dt * 2.2);
