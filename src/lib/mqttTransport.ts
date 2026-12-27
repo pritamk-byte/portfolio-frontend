@@ -12,9 +12,9 @@ function encodeUtf8(str: string): Uint8Array {
   return new TextEncoder().encode(str);
 }
 
-function encodeString(str: string): Uint8Array {
+function encodeString(str: string): Uint8Array<ArrayBuffer> {
   const bytes = encodeUtf8(str);
-  const out = new Uint8Array(2 + bytes.length);
+  const out = new Uint8Array(new ArrayBuffer(2 + bytes.length));
   out[0] = (bytes.length >> 8) & 0xff;
   out[1] = bytes.length & 0xff;
   out.set(bytes, 2);
@@ -33,9 +33,9 @@ function encodeRemainingLength(len: number): number[] {
   return out;
 }
 
-function concatBytes(...chunks: Uint8Array[]): Uint8Array {
+function concatBytes(...chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const total = chunks.reduce((s, c) => s + c.length, 0);
-  const out = new Uint8Array(total);
+  const out = new Uint8Array(new ArrayBuffer(total));
   let offset = 0;
   for (const c of chunks) {
     out.set(c, offset);
@@ -44,7 +44,7 @@ function concatBytes(...chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
-function buildConnectPacket(clientId: string): Uint8Array {
+function buildConnectPacket(clientId: string): Uint8Array<ArrayBuffer> {
   const varHeader = new Uint8Array([
     0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, // "MQTT"
     0x04, // Level 4 (3.1.1)
@@ -56,14 +56,14 @@ function buildConnectPacket(clientId: string): Uint8Array {
   return concatBytes(new Uint8Array([0x10, ...encodeRemainingLength(body.length)]), body);
 }
 
-function buildSubscribePacket(packetId: number, topicFilter: string): Uint8Array {
+function buildSubscribePacket(packetId: number, topicFilter: string): Uint8Array<ArrayBuffer> {
   const varHeader = new Uint8Array([(packetId >> 8) & 0xff, packetId & 0xff]);
   const payload = concatBytes(encodeString(topicFilter), new Uint8Array([0x00]));
   const body = concatBytes(varHeader, payload);
   return concatBytes(new Uint8Array([0x82, ...encodeRemainingLength(body.length)]), body);
 }
 
-function buildPublishPacket(topic: string, payloadStr: string): Uint8Array {
+function buildPublishPacket(topic: string, payloadStr: string): Uint8Array<ArrayBuffer> {
   const tBytes = encodeString(topic);
   const pBytes = encodeUtf8(payloadStr);
   const body = concatBytes(tBytes, pBytes);
@@ -89,7 +89,7 @@ export function connectRoomMqtt(
   let connected = false;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let brokerIdx = 0;
-  let rxBuf = new Uint8Array(0);
+  let rxBuf: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(0));
   const pendingQueue: { subTopic: string; data: unknown }[] = [];
   const topicPrefix = `pritam-os/v1/rooms/${roomCode}`;
 
@@ -171,7 +171,7 @@ export function connectRoomMqtt(
   const dial = () => {
     if (closed) return;
     cleanupWs();
-    rxBuf = new Uint8Array(0);
+    rxBuf = new Uint8Array(new ArrayBuffer(0));
     const url = BROKERS[brokerIdx % BROKERS.length];
     try {
       const socket = new WebSocket(url, 'mqtt');
